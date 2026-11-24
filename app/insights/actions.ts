@@ -1,17 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { aiConfig, loadPrompt, requestClusters } from "@/lib/ai/cluster";
-import { parseClusters } from "@/lib/cluster";
+import { aiConfig, loadPrompt, requestAnswers, requestClusters } from "@/lib/ai/cluster";
+import { cleanQuestions, parseAnswers, parseClusters } from "@/lib/cluster";
 import { checkEvidence } from "@/lib/evidence";
 import { failure, failureFromError } from "@/lib/failure";
+import { buildQuestionRows } from "@/lib/questionRows";
 import { DAILY_ANALYSES, loadForAnalysis } from "@/lib/store";
 import { createClient } from "@/lib/supabase/server";
 
 // 성공하면 { ok: true }. 실패하면 사용자에게 보여 줄 문구와, 다시 해서 풀릴 수 있는 실패인지(retry)를 돌려준다(lib/failure.ts).
 export type AnalyzeResult = { ok: true } | { ok: false; message: string; retry: boolean };
 
-export async function analyze(): Promise<AnalyzeResult> {
+// questions: 리서치 질문(선택, 최대 3개). 없으면 지금까지처럼 알아서 묶고(프롬프트 v1), 있으면 질문마다 답·반대·섞인 말을 정리한다(프롬프트 v2).
+// 화면이 보낸 질문은 믿지 않고 서버가 다시 검사한다.
+export async function analyze(rawQuestions?: string[]): Promise<AnalyzeResult> {
   const fail = (message: string, retry = false): AnalyzeResult => ({ ok: false, message, retry });
   // 개발 환경에서만 원인(키, 모델 이름, 크레딧)을 문구에 쓴다. 배포에서는 서버 기록(console.error)에만 남는다.
   const dev = process.env.NODE_ENV !== "production";
@@ -20,12 +23,16 @@ export async function analyze(): Promise<AnalyzeResult> {
   const db = await createClient();
   if (!(await db.auth.getClaims()).data) return fail("전사본을 먼저 올려 주세요.");
 
+  const cleaned = cleanQuestions(rawQuestions);
+  if (!cleaned.ok) return fail(cleaned.message);
+  const { questions } = cleaned;
+
   const config = aiConfig();
   if (!config) return fromFailure(failure("setup", { task: "analysis", dev }));
 
   const { transcripts, pk } = await loadForAnalysis(db);
   if (transcripts.length === 0) return fail("전사본을 먼저 올려 주세요.");
-  const prompt = await loadPrompt();
+  const prompt = await loadPrompt(questions.length > 0 ? "v2" : "v1");
   // 기존 묶음이 있을 때만 실패 문구에 "기존 묶음은 그대로 있어요"를 붙인다(없는데 그렇게 말하면 어색하다).
   const { count: insightCount } = await db.from("insights").select("id", { count: "exact" }).limit(1);
   const existing = (insightCount ?? 0) > 0;
@@ -54,7 +61,7 @@ export async function analyze(): Promise<AnalyzeResult> {
 
   let response;
   try {
-    response = await requestClusters(config, prompt.text, transcripts);
+    response = questions.length > 0 ? await requestAnswers(config, prompt.text, transcripts, questions) : await requestClusters(config, prompt.text, transcripts);
   } catch (e) {
     // 키 값이 섞여 나오지 않도록 오류 이름과 상태 코드만 남긴다
     const err = e as { name?: string; status?: number; code?: string };
@@ -63,6 +70,39 @@ export async function analyze(): Promise<AnalyzeResult> {
     return fromFailure(failureFromError(e, { task: "analysis", dev }));
   }
   const tokens = { input_tokens: response.inputTokens, output_tokens: response.outputTokens };
+
+  // 질문 기반 분석: 질문마다 답·지지·반대·섞인 말을 받아 원문과 대조하고, 질문 밖의 발견과 함께 저장한다.
+  if (questions.length > 0) {
+    const parsed = parseAnswers(response.output, questions.length);
+    if (!parsed) {
+      await finish({ status: "format_error", ...tokens });
+      return fromFailure(failure("format", { task: "analysis", dev, existing }));
+    }
+    const { rows, verified, notFound, moderator, dropped } = buildQuestionRows({
+      questions,
+      answers: parsed.answers,
+      discoveries: parsed.discoveries,
+      utterances: transcripts.flatMap((t) => t.utterances),
+      pk,
+    });
+    const { error: failedSave } = await db.rpc("replace_insights", { p_clusters: rows });
+    if (failedSave) {
+      console.error("인사이트 저장 실패:", failedSave.code, failedSave.message);
+      await finish({ status: "save_error", ...tokens });
+      return fromFailure(failure("save", { task: "analysis", dev, existing }));
+    }
+    await finish({
+      status: "ok",
+      ...tokens,
+      cluster_count: rows.length,
+      id_total: verified + notFound + moderator,
+      id_verified: verified,
+      id_not_found: notFound,
+      id_moderator: moderator,
+      dropped,
+    });
+    return { ok: true };
+  }
 
   const clusters = parseClusters(response.output);
   if (!clusters) {

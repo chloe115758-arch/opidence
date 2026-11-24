@@ -2,9 +2,9 @@ import "server-only";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { ChatOpenAI } from "@langchain/openai";
-import { formatTranscripts, promptVersion, responseFormat } from "@/lib/cluster";
+import { answerFormat, formatQuestions, formatTranscripts, promptVersion, responseFormat } from "@/lib/cluster";
 import type { Transcript } from "@/lib/types";
-import { mockClusters } from "./fixture";
+import { mockAnswers, mockClusters } from "./fixture";
 
 // 키와 모델 이름은 환경 변수에서만 읽는다. 코드에 모델 이름을 쓰지 않는다.
 // MOCK_AI=1이면 키 없이도 가짜 응답을 쓴다. 배포(production)에서는 무시한다.
@@ -34,6 +34,20 @@ export async function requestClusters(config: { apiKey: string; model: string },
     .invoke([
       ["system", promptText],
       ["human", formatTranscripts(transcripts)],
+    ]);
+  const usage = "usage_metadata" in raw ? (raw.usage_metadata as { input_tokens?: number; output_tokens?: number } | undefined) : undefined;
+  return { output: (parsed ?? null) as unknown, inputTokens: usage?.input_tokens ?? null, outputTokens: usage?.output_tokens ?? null };
+}
+
+// 질문 기반 분석(프롬프트 v2): AI를 한 번 부르고, 받은 것을 검사하지 않은 채 돌려준다. 형식 검사(parseAnswers)와 원문 대조는 부른 쪽에서 한다.
+export async function requestAnswers(config: { apiKey: string; model: string }, promptText: string, transcripts: Transcript[], questions: string[]) {
+  if (mocking()) return mockAnswers(transcripts, questions);
+  const llm = new ChatOpenAI({ apiKey: config.apiKey, model: config.model, timeout: 120_000, maxRetries: 1 });
+  const { raw, parsed } = await llm
+    .withStructuredOutput(answerFormat, { name: "answers", method: "jsonSchema", strict: true, includeRaw: true })
+    .invoke([
+      ["system", promptText],
+      ["human", `${formatTranscripts(transcripts)}\n\n${formatQuestions(questions)}`],
     ]);
   const usage = "usage_metadata" in raw ? (raw.usage_metadata as { input_tokens?: number; output_tokens?: number } | undefined) : undefined;
   return { output: (parsed ?? null) as unknown, inputTokens: usage?.input_tokens ?? null, outputTokens: usage?.output_tokens ?? null };

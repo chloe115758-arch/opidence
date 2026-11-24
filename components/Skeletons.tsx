@@ -83,8 +83,28 @@ export function TranscriptListSkeleton() {
 // 주제 분류의 분석 영역. components/Analyze.tsx와 같은 구조를 써서 같은 높이를 잡는다.
 export function AnalyzeSkeleton() {
   return (
-    <div role="status" aria-busy="true" className="w-full space-y-3">
+    <div role="status" aria-busy="true" className="w-full space-y-4">
       <Status label="분석 영역을 불러오는 중…" />
+      {/* components/Analyze.tsx의 질문 입력(제목, 설명, 입력칸 1개, 질문 추가)과 같은 구조. 지난 질문이 여러 개면 입력칸이 늘어난다 */}
+      <div className="space-y-2">
+        <p className="text-sm font-semibold">
+          <Bone>무엇을 알고 싶나요? (선택)</Bone>
+        </p>
+        <p className="text-sm text-fg-2">
+          <Bone className="block w-full">질문을 적으면 질문마다 답과 반대되는 말을 찾아 정리해요. 비워 두면 알아서 묶어요.</Bone>
+        </p>
+        <Bone className="block w-full">
+          <TextField readOnly placeholder="예: 반납할 때 어떤 경험을 했나요?" />
+        </Bone>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Bone>
+            <TextButton size="small">+ 질문 추가</TextButton>
+          </Bone>
+          <p className="text-xs">
+            <Bone>질문은 분석 결과와 함께 저장돼요.</Bone>
+          </p>
+        </div>
+      </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Bone>
           <Button size="medium">다시 분석하기</Button>

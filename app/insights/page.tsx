@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Analyze } from "@/components/Analyze";
 import { LogoMark } from "@/components/Logo";
+import { QuestionResults } from "@/components/QuestionResults";
 import { ReportBar } from "@/components/ReportBar";
 import { Quote } from "@/components/Quote";
 import { AnalyzeSkeleton, InsightListSkeleton } from "@/components/Skeletons";
@@ -33,13 +34,16 @@ export default function Insights() {
 async function AnalyzeBox() {
   await connection();
   const [transcripts, insights, remaining] = await Promise.all([getTranscripts(), getInsights(), getRemainingAnalyses()]);
-  return <Analyze remaining={remaining} disabled={transcripts.length === 0} hasInsights={insights.length > 0} />;
+  // 지난 분석의 질문을 입력칸에 미리 채운다(질문 결과의 제목이 질문이다)
+  const initialQuestions = insights.filter((i) => i.kind === "answer").map((i) => i.title);
+  return <Analyze remaining={remaining} disabled={transcripts.length === 0} hasInsights={insights.length > 0} initialQuestions={initialQuestions} />;
 }
 
 async function InsightList() {
   await connection();
   const [transcripts, insights, analyzedAt] = await Promise.all([getTranscripts(), getInsights(), getLastAnalysisAt()]);
   const empty = transcripts.length === 0;
+  const questionMode = insights.some((i) => i.kind !== "cluster"); // 질문을 적고 분석한 결과
 
   return (
     <>
@@ -72,7 +76,8 @@ async function InsightList() {
         </section>
       )}
 
-      {insights.length > 0 && (
+      {/* 질문 결과의 리포트는 3단계에서 만든다. 그 전에는 묶음 리포트 모양으로 잘못 나오지 않게 숨긴다. */}
+      {insights.length > 0 && !questionMode && (
         <ReportBar
           insights={insights.map(({ title, summary, evidence }) => ({ title, summary, evidence }))}
           transcriptCount={transcripts.length}
@@ -80,7 +85,9 @@ async function InsightList() {
         />
       )}
 
-      {insights.map((insight) => {
+      {questionMode && <QuestionResults insights={insights} />}
+
+      {!questionMode && insights.map((insight) => {
         const verified = insight.evidence.filter((e) => e.status === "verified").length;
         // 대표 인용: 원문 대조를 통과한 첫 근거. 없으면 첫 항목("근거 없음" 카드)을 보여 준다.
         const lead = insight.evidence.find((e) => e.status === "verified") ?? insight.evidence[0];

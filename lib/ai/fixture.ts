@@ -68,3 +68,35 @@ export function mockAnswer(all: Utterance[]) {
       })();
   return { output: { sentences }, inputTokens: null, outputTokens: null };
 }
+
+// MOCK_AI=1일 때 질문 기반 분석(프롬프트 v2)이 OpenAI 대신 돌려주는 가짜 응답. 질문 번호마다 다른 경우를 일부러 만든다:
+//   질문 1: 정상(지지 3 · 반대 1 · 섞인 말 1) / 질문 2: 근거가 약함(지지 1 + 없는 번호, 반대 자리에 진행자 번호 → 반대되는 말을 찾지 못함) / 질문 3: 근거 없음(없는 번호뿐)
+//   발견: 여러 명이 말한 이야기 1개, 한 명만 말한 이야기 1개, 인정된 근거가 없는 이야기 1개(저장되지 않는다)
+// 번호는 사용자의 전사본에서 골라서, 어떤 전사본이든 같은 구성으로 나온다(전사본이 짧으면 같은 발언이 겹칠 수 있다).
+export function mockAnswers(transcripts: Transcript[], questions: string[]) {
+  const all = transcripts.flatMap((t) => t.utterances);
+  const people = all.filter((u) => u.role === "participant");
+  const mod = all.find((u) => u.role === "moderator")?.id;
+  const id = (i: number) => (people.length ? people[i % people.length].id : undefined);
+  const list = (...xs: (string | undefined)[]) => xs.filter((x): x is string => !!x);
+  const labels = [...new Set(people.map((u) => u.label))];
+  const nth = (label: string | undefined, n: number) => people.filter((u) => u.label === label)[n]?.id;
+
+  const per = [
+    { answer: "(가짜 응답) 질문 1: 지지 3개, 반대 1개, 섞인 말 1개를 단 답이에요.", support_ids: list(id(0), id(1), id(2)), counter_ids: list(id(3)), mixed_ids: list(id(4)) },
+    { answer: "(가짜 응답) 질문 2: 지지 1개와 없는 번호를 달고, 반대 자리에는 진행자 번호만 둔 답이에요.", support_ids: list(id(5), "Z-99"), counter_ids: list(mod), mixed_ids: [] },
+    { answer: "전사본에서 이 질문에 답하는 발언을 찾지 못했다.", support_ids: ["Z-98"], counter_ids: [], mixed_ids: [] },
+  ];
+  return {
+    output: {
+      answers: questions.map((_, i) => ({ q: i + 1, ...per[i % per.length] })),
+      discoveries: [
+        { title: "(가짜 응답) 여러 명이 말한 이야기", summary: "서로 다른 참가자의 발언을 근거로 단 발견이에요.", utterance_ids: list(nth(labels[0], 0), nth(labels[1], 0)) },
+        { title: "(가짜 응답) 한 명만 말한 이야기", summary: "한 참가자의 발언만 근거로 단 발견이에요. 접어서 보여 줘야 해요.", utterance_ids: list(nth(labels[2] ?? labels[0], 1)) },
+        { title: "(가짜 응답) 근거가 인정되지 않은 이야기", summary: "없는 번호만 달아서 저장되지 않아야 해요.", utterance_ids: ["Z-77"] },
+      ],
+    },
+    inputTokens: null,
+    outputTokens: null,
+  };
+}

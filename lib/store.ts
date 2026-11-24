@@ -76,7 +76,10 @@ export async function getTranscript(db: SupabaseClient, label: string): Promise<
 
 export const DAILY_ANALYSES = 10;
 
-export type StoredInsight = { id: string; title: string; summary: string; evidence: Checked[] };
+// 근거의 입장(stance): 묶음의 근거는 모두 support. 질문 결과에서는 support(지지), counter(반대), mixed(한 발언 안에 양쪽).
+export type StoredEvidence = Checked & { stance: "support" | "counter" | "mixed" };
+// kind: cluster(묶음), answer(질문 하나의 결과, title이 질문), discovery(질문 밖의 발견)
+export type StoredInsight = { id: string; kind: "cluster" | "answer" | "discovery"; title: string; summary: string; evidence: StoredEvidence[] };
 
 // 분석에 보낼 전사본 전체와, 발언 ID → DB 행 번호(근거를 연결할 때 쓴다).
 export async function loadForAnalysis(db: SupabaseClient): Promise<{ transcripts: Transcript[]; pk: Map<string, string> }> {
@@ -103,24 +106,27 @@ export async function listInsights(db: SupabaseClient): Promise<StoredInsight[]>
   if (!(await signedIn(db))) return [];
   const { data, error } = await db
     .from("insights")
-    .select("id, title, summary, evidence(returned_id, status, position, utterances(utterance_id, seq, speaker_role, text))")
+    .select("id, kind, title, summary, evidence(returned_id, status, stance, position, utterances(utterance_id, seq, speaker_role, text))")
     .order("position")
     .order("position", { referencedTable: "evidence" });
   if (error) throw new Error(`인사이트를 불러오지 못했습니다(${error.code}).`);
   return data.map((i) => ({
     id: i.id,
+    kind: i.kind as StoredInsight["kind"],
     title: i.title,
     summary: i.summary,
-    evidence: i.evidence.map((e): Checked => {
+    evidence: i.evidence.map((e): StoredEvidence => {
       // 연결된 발언은 한 행뿐이다. 라이브러리 타입이 배열로 볼 때를 대비해 둘 다 받는다.
       const u = (Array.isArray(e.utterances) ? e.utterances[0] : e.utterances) as
         | { utterance_id: string; seq: number; speaker_role: Utterance["role"]; text: string }
         | null
         | undefined;
-      if (e.status !== "verified" || !u) return { id: e.returned_id, status: e.status === "moderator" ? "moderator" : "not_found" };
+      const stance = (e.stance ?? "support") as StoredEvidence["stance"];
+      if (e.status !== "verified" || !u) return { id: e.returned_id, status: e.status === "moderator" ? "moderator" : "not_found", stance };
       return {
         id: e.returned_id,
         status: "verified",
+        stance,
         utterance: { id: u.utterance_id, label: u.utterance_id.split("-")[0], seq: u.seq, role: u.speaker_role, text: u.text },
       };
     }),
