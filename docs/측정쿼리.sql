@@ -186,3 +186,32 @@ from search_runs
 where model <> 'mock' and status <> 'ok'
 order by created_at desc
 limit 20;
+
+
+-- [9] 프롬프트 v1 대 v2 (질문 기반). 질문 기능을 쓴 분석은 prompt_version이 v2다.
+--     같은 전사본·같은 모델에서 비교한다. 정답 라벨과 맞는지(의미 일치)는 코드가 알 수 없으니 [1]번처럼 사람이 대조한다.
+select prompt_version,
+       count(*)                                                             as runs,
+       round(avg(id_verified::numeric / nullif(id_total, 0)), 3)            as match_rate,   -- 근거 일치율(번호가 원문 참가자 발언과 일치한 비율)
+       round(avg(cluster_count), 1)                                         as avg_rows,     -- v1은 묶음 수, v2는 답 + 질문 밖의 발견 수
+       round(avg(duration_ms) / 1000.0, 1)                                  as avg_sec,
+       round(avg(output_tokens))                                            as avg_output_tokens
+  from analysis_runs
+ where status = 'ok' and model <> 'mock'
+ group by prompt_version
+ order by prompt_version;
+
+-- [9-b] 지금 화면의 질문 결과(가장 최근 분석, v2일 때만 행이 나온다). 분석이 끝날 때마다 바로 실행해 복사해 둔다(다시 분석하면 지워진다).
+--       지지·반대·섞인·탈락은 인정된 번호 수이고, weak는 "근거가 약해요"(지지 2개 이하)다.
+select i.position as q, i.title as question,
+       count(*) filter (where e.stance = 'support' and e.status = 'verified') as support,
+       count(*) filter (where e.stance = 'counter' and e.status = 'verified') as counter,
+       count(*) filter (where e.stance = 'mixed'   and e.status = 'verified') as mixed,
+       count(*) filter (where e.status <> 'verified')                          as dropped,
+       count(*) filter (where e.stance = 'support' and e.status = 'verified') <= 2 as weak
+  from insights i
+  left join evidence e on e.insight_id = i.id
+ where i.kind = 'answer'
+   and i.owner_id = (select owner_id from analysis_runs where status = 'ok' and model <> 'mock' order by created_at desc limit 1)
+ group by i.id, i.position, i.title
+ order by i.position;

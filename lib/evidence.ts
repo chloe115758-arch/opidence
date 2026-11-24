@@ -13,6 +13,10 @@ export function checkEvidence(id: string, utterances: Utterance[]): Checked {
   return { id, status: "verified", utterance };
 }
 
+// 근거로 인정된 발언을 말한 참가자 라벨(중복 없이, 글자 순). 예: ["A", "C", "E"]
+export const participantsOf = (evidence: Checked[]): string[] =>
+  [...new Set(evidence.flatMap((e) => (e.status === "verified" ? [e.utterance.label] : [])))].sort();
+
 export type AnsweredSentence = { text: string; evidence: Checked[]; grounded: boolean };
 
 // 문장마다 발언 ID를 원문과 대조한다. known은 DB에서 ID로 찾아 온 발언이다(없는 ID는 목록에 없으니 not_found가 된다).

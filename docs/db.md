@@ -9,6 +9,7 @@ Supabase(Postgres). SQL은 `supabase/migrations/`에 있고, 구조를 바꾸면
 | `0003_analysis_limit.sql` | 하루 횟수에서 `api_error`를 빼고, 끝난 분석 기록을 고칠 수 없게 잠금 | SQL Editor에서 직접 실행 |
 | `0004_search.sql` | pgvector 확장, 발언 임베딩 표, 비슷한 발언 찾기 함수, 검색 기록 표와 하루 30회 제한 | SQL Editor에서 직접 실행 (2026-11-23 실행, 확인 쿼리 통과) |
 | `0005_save_transcript.sql` | 전사본과 발언을 한 트랜잭션으로 저장하는 함수 | SQL Editor에서 직접 실행 (2026-11-23 실행, 확인 쿼리 통과) |
+| `0006_questions.sql` | 리서치 질문: `insights.kind`, `evidence.stance` 열, `replace_insights`가 두 값을 받도록 고침 | SQL Editor에서 직접 실행 (2026-11-24 파일 작성, **아직 실행 전**) |
 
 ## 관계
 
@@ -55,7 +56,7 @@ utterances ──< utterance_embeddings (참가자 발언만. 발언 1개 = 임�
 - `unique (transcript_id, seq)`: 순번이 겹치지 않는다.
 - 수정 권한이 없어 저장된 원문은 바뀌지 않는다.
 
-### insights — 인사이트 (묶음 1개 = 1행)
+### insights — 인사이트 (묶음 1개 = 1행. 질문 모드에서는 질문 1개 또는 질문 밖의 발견 1개 = 1행)
 
 | 열 | 형식 | 설명 |
 | --- | --- | --- |
@@ -64,9 +65,10 @@ utterances ──< utterance_embeddings (참가자 발언만. 발언 1개 = 임�
 | `title` | text | 묶음 제목. 1~200자 |
 | `summary` | text | 요약 |
 | `position` | integer | AI가 돌려준 순서. 화면은 이 순서로 보여 준다 |
+| `kind` | text | `cluster`(묶음, 기본값), `answer`(질문 하나의 결과: `title`이 질문이다), `discovery`(질문 밖의 발견). 0006에서 추가 |
 | `created_at` | timestamptz | |
 
-다시 분석하면 기존 인사이트를 지우고 새로 넣는다. 삭제와 저장은 함수 `replace_insights`가 한 트랜잭션으로 한다.
+질문을 적고 분석하면 `answer`가 질문 순서대로, 그 뒤에 `discovery`가 들어간다. **질문은 이 표의 `title`에 저장된다**(검색 · 찾기의 질문과 달리 결과의 제목이라서). 다시 분석할 때 지난 질문을 입력칸에 미리 채우는 데도 쓴다. 다시 분석하면 기존 인사이트를 지우고 새로 넣는다. 삭제와 저장은 함수 `replace_insights`가 한 트랜잭션으로 한다.
 
 ### evidence — 근거 (AI가 돌려준 발언 ID 1개 = 1행)
 
@@ -80,6 +82,7 @@ utterances ──< utterance_embeddings (참가자 발언만. 발언 1개 = 임�
 | `speaker_role` | text | 항상 `participant` |
 | `status` | text | `verified`, `not_found`(없는 ID), `moderator`(진행자 발언) |
 | `position` | integer | 묶음 안에서 AI가 돌려준 순서 |
+| `stance` | text | `support`(뒷받침, 기본값), `counter`(질문의 답과 다른 말), `mixed`(한 발언 안에 양쪽이 함께 있음). 묶음과 질문 밖의 발견의 근거는 모두 `support`. 0006에서 추가 |
 
 - **인용 문장을 저장하지 않는다.** 화면은 `utterance_pk`로 `utterances.text`를 조인해 보여 주므로 인용이 원문과 달라질 수 없다. (PRD 9번 초안의 "인용 문장, 위치" 열을 뺀 이유)
 - **진행자 발언은 근거가 될 수 없다.** `speaker_role`이 `participant`로 고정이고 `(utterance_pk, owner_id, speaker_role)`이 `utterances`를 참조하므로, 진행자 발언·남의 발언·없는 발언을 연결하려 하면 DB가 거부한다. 코드의 대조 함수(`lib/evidence.ts`)에 실수가 있어도 저장 단계에서 막힌다.
@@ -199,7 +202,7 @@ where r.status = 'ok' order by r.created_at desc, score desc;
 
 ### replace_insights(p_clusters jsonb)
 
-기존 인사이트·근거 삭제와 새 저장을 한 트랜잭션으로 한다. 저장이 중간에 실패하면 전부 되돌아가 기존 인사이트가 남는다. 호출한 사용자의 권한으로 실행되어 RLS와 외래 키가 그대로 적용된다. `authenticated`만 실행할 수 있다.
+기존 인사이트·근거 삭제와 새 저장을 한 트랜잭션으로 한다. 묶음마다 `kind`(없으면 `cluster`)와 근거마다 `stance`(없으면 `support`)를 받는다(0006). 저장이 중간에 실패하면 전부 되돌아가 기존 인사이트가 남는다. 호출한 사용자의 권한으로 실행되어 RLS와 외래 키가 그대로 적용된다. `authenticated`만 실행할 수 있다.
 
 ## RLS와 권한
 

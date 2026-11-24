@@ -2,7 +2,7 @@ import "server-only";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { ChatOpenAI } from "@langchain/openai";
-import { formatTranscripts, latestPrompt, responseFormat } from "@/lib/cluster";
+import { formatTranscripts, promptVersion, responseFormat } from "@/lib/cluster";
 import type { Transcript } from "@/lib/types";
 import { mockClusters } from "./fixture";
 
@@ -17,9 +17,10 @@ export function aiConfig() {
   return apiKey && model ? { apiKey, model } : null;
 }
 
-export async function loadPrompt() {
-  const prompt = latestPrompt(await fs.readFile(path.join(process.cwd(), "prompts", "묶음.md"), "utf8"));
-  if (!prompt) throw new Error("prompts/묶음.md에서 프롬프트 버전(## v1)과 코드 블록을 찾지 못했습니다.");
+// 질문이 없으면 v1(묶음), 질문이 있으면 v2(질문 기반). 파일에 버전이 더 쌓여도 자동으로 최신이 쓰이지 않는다.
+export async function loadPrompt(version: "v1" | "v2" = "v1") {
+  const prompt = promptVersion(await fs.readFile(path.join(process.cwd(), "prompts", "묶음.md"), "utf8"), version);
+  if (!prompt) throw new Error(`prompts/묶음.md에서 프롬프트 버전(## ${version})과 코드 블록을 찾지 못했습니다.`);
   return prompt;
 }
 
