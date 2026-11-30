@@ -57,7 +57,7 @@ export function formatTranscripts(transcripts: Transcript[]): string {
 
 // prompts/묶음.md에서 가장 아래 버전(## vN)의 코드 블록을 꺼낸다.
 export function latestPrompt(markdown: string): { version: string; text: string } | null {
-  const sections = markdown.split(/^## (v\d+)[ \t]*$/m); // [머리말, "v1", 본문, "v2", 본문, …]
+  const sections = markdown.split(/^## (v\d+(?:\.\d+)?)[ \t]*$/m); // [머리말, "v1", 본문, "v2", 본문, …]
   if (sections.length < 3) return null;
   const version = sections[sections.length - 2];
   const text = /```[^\n]*\n([\s\S]*?)\n```/.exec(sections[sections.length - 1])?.[1].trim();
@@ -152,9 +152,9 @@ export const evidenceLevel = (verifiedSupport: number): "none" | "weak" | "ok" =
 export const discoveryGroup = (participants: number): "many" | "single" | "none" =>
   participants >= MIN_DISCOVERY_PARTICIPANTS ? "many" : participants === 1 ? "single" : "none";
 
-// prompts/묶음.md처럼 여러 버전이 함께 쓰이는 파일에서 정해 준 버전(## vN)의 코드 블록을 꺼낸다.
+// prompts/묶음.md처럼 여러 버전이 함께 쓰이는 파일에서 정해 준 버전(## vN, 작게 고친 것은 ## vN.M)의 코드 블록을 꺼낸다.
 export function promptVersion(markdown: string, version: string): { version: string; text: string } | null {
-  const sections = markdown.split(/^## (v\d+)[ \t]*$/m);
+  const sections = markdown.split(/^## (v\d+(?:\.\d+)?)[ \t]*$/m);
   for (let i = 1; i < sections.length; i += 2) {
     if (sections[i] !== version) continue;
     const text = /```[^\n]*\n([\s\S]*?)\n```/.exec(sections[i + 1])?.[1].trim();

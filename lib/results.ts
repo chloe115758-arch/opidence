@@ -22,7 +22,7 @@ export const KIND_OBJECT: Record<Kind, string> = {
 };
 // 프롬프트 파일(prompts/)과 쓰는 버전. 고칠 때는 파일에 새 버전을 더하고 여기 숫자를 바꾼다.
 export const PROMPT: Record<Kind, { file: string; version: string }> = {
-  insights: { file: "묶음.md", version: "v3" },
+  insights: { file: "묶음.md", version: "v3.1" },
   hypotheses: { file: "가설.md", version: "v1" },
   persona_goal: { file: "페르소나.md", version: "v1" },
   features: { file: "기능.md", version: "v1" },
