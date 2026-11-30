@@ -259,7 +259,7 @@ async function Body({ params, searchParams }: Props) {
                 </section>
               );
             })}
-            <span className="small muted">판정은 원문과 대조한 근거의 참가자 수로 정해요. 지지와 반대를 합쳐 2명이 안 되거나 수가 같으면 근거 부족이에요. 반박된 가설도 발견이에요.</span>
+            <span className="small muted">판정은 원문과 대조한 근거의 참가자 수로 정해요. 지지와 반대의 차이가 2명 이상일 때만 일치·불일치이고, 그 밖은 근거 부족이에요. 반박된 가설도 발견이에요.</span>
           </ResultBar>
         ))}
     </>

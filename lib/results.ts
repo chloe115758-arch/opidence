@@ -150,11 +150,12 @@ export function rankInsights(items: InsightItem[], utterances: Utterance[]): { i
 }
 
 // 가설 판정: 사람이 고친 값이 있으면 그 값. 없으면 원문 대조를 통과한 근거의 참가자 수로 정한다(AI가 정하지 않는다).
-// 지지와 반대를 합쳐 2명 미만이거나 수가 같으면 근거 부족. 섞인 말은 어느 쪽에도 세지 않는다.
+// 지지와 반대의 참가자 수 차이가 2명 이상이고 합쳐서 2명 이상일 때만 일치·불일치, 그 밖은 근거 부족이다(근소한 차이로 판정하지 않는다).
+// 섞인 말은 어느 쪽에도 세지 않는다.
 export function verdictOf(item: HypothesisItem, utterances: Utterance[]): { verdict: Verdict; support: Evidence; counter: Evidence; mixed: Evidence; byHand: boolean } {
   const [support, counter, mixed] = [item.support, item.counter, item.mixed].map((list) => evidenceOf(list, utterances));
   const [s, c] = [support.participants.length, counter.participants.length];
-  const rule: Verdict = s + c < 2 || s === c ? "unknown" : s > c ? "agree" : "disagree";
+  const rule: Verdict = s + c < 2 || Math.abs(s - c) < 2 ? "unknown" : s > c ? "agree" : "disagree";
   return { verdict: item.verdict ?? rule, support, counter, mixed, byHand: item.verdict !== undefined };
 }
 
