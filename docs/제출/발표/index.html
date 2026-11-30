@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opidence 발표</title>
+<!-- Pretendard가 컴퓨터에 깔려 있으면 그것을 쓰고, 없을 때만 아래 주소에서 받아 온다 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  :root { --bg:#f7f8fa; --ink:#16181d; --sub:#5b616b; --blue:#3366ff; --line:#e3e5e8; --tint:#ebf0ff; --dash:#a3a9b3; --red:#f03f3f; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; background:#000; overflow:hidden; }
+  body { font-family:Pretendard, "Pretendard Variable", -apple-system, "Apple SD Gothic Neo", sans-serif; color:var(--ink); word-break:break-word; }
+
+  /* 1920×1080 무대를 창 크기에 맞춰 줄인다(배율은 아래 스크립트가 넣는다) */
+  #stage { position:absolute; left:50%; top:50%; width:1920px; height:1080px; transform:translate(-50%,-50%) scale(var(--scale,1)); background:var(--bg); overflow:hidden; }
+
+  /* 슬라이드는 제자리에서 겹쳐 바뀐다(배경이 같아서 내용만 바뀌어 보인다). 제목 줄은 움직이지 않고 글자만 바뀐다 */
+  .slide { position:absolute; inset:0; display:flex; flex-direction:column; gap:18px; padding:64px 96px 48px; background:transparent;
+           opacity:0; visibility:hidden; transition:opacity .5s cubic-bezier(.4,0,.2,1), visibility 0s .9s; }
+  .slide.active { opacity:1; visibility:visible; transition:opacity .7s cubic-bezier(.4,0,.2,1) .12s, visibility 0s; }
+
+  /* 본문 덩어리는 넘기는 방향으로 조금 흘러 들어오고, 나갈 때도 같은 방향으로 흘러 나간다. --i는 스크립트가 순서대로 넣는다 */
+  [data-in] { opacity:0; transform:translateX(36px); transition:opacity .5s cubic-bezier(.4,0,.2,1), transform .9s cubic-bezier(.22,1,.36,1); }
+  .before [data-in] { transform:translateX(-36px); }
+  .active [data-in] { opacity:1; transform:none; transition:opacity .8s cubic-bezier(.22,1,.36,1), transform 1s cubic-bezier(.22,1,.36,1);
+                      transition-delay:calc(.14s + min(var(--i,0) * .045s, .5s)); }
+  .eyebrow[data-in], h1[data-in], .lead[data-in], .foot[data-in] { transform:none; transition-delay:0s; }
+
+  .eyebrow { font-weight:600; font-size:28px; line-height:1.4; color:var(--sub); }
+  h1 { font-weight:700; font-size:64px; line-height:1.2; }
+  .lead { font-weight:600; font-size:34px; line-height:1.35; color:var(--blue); }
+  .body { flex:1 0 0; min-height:0; display:flex; width:100%; overflow:hidden; }
+  .foot { font-size:22px; line-height:1.45; color:var(--sub); }
+  .card { background:#fff; border:2px solid var(--line); border-radius:16px; overflow:hidden; }
+  .blue { color:var(--blue); } .sub { color:var(--sub); }
+  .b { font-weight:700; } .sb { font-weight:600; } .pre { white-space:pre-wrap; }
+
+  /* 00 표지 */
+  .cover .body { gap:40px; align-items:center; }
+  .cover .title { flex:1 0 0; min-width:0; position:relative; display:flex; flex-direction:column; gap:25px; }
+  .cover .title .camp { font-weight:600; font-size:30px; line-height:1.45; color:var(--sub); }
+  .cover .title .name { font-weight:700; font-size:170px; line-height:1.08; }
+  .cover .title .desc { font-weight:500; font-size:30px; line-height:1.6; color:var(--blue); }
+  .cover .title .dot { position:absolute; left:239px; top:93px; width:28px; height:28px; border-radius:50%; background:var(--blue); }
+  .cover .mascot { flex:none; width:420px; height:420px; }
+  .cover .who { font-weight:600; font-size:30px; line-height:2; color:var(--sub); }
+  .active .dot { animation:drop .7s cubic-bezier(.3,1.5,.5,1) .75s both; }
+  .active .mascot svg { animation:bob 3.2s ease-in-out 1.2s infinite; }
+  @keyframes drop { from { transform:translateY(-70px); opacity:0; } }
+  @keyframes bob { 50% { transform:translateY(-10px); } }
+
+  /* 01 문제 정의 */
+  .rows { flex-direction:column; gap:16px; font-size:34px; line-height:1.45; }
+  .rows .card { flex:1 0 0; min-height:0; display:flex; gap:28px; align-items:center; padding:26px 32px; }
+  .rows .k { flex:none; width:210px; font-weight:700; color:var(--blue); }
+  .rows .v { flex:1 0 0; min-width:0; font-weight:600; }
+
+  /* 02 시연 */
+  .demo { gap:24px; }
+  .steps { flex:none; width:560px; height:100%; display:flex; flex-direction:column; gap:14px; line-height:1.45; }
+  .steps .card { flex:1 0 0; min-height:0; display:flex; flex-direction:column; gap:4px; padding:24px; }
+  .steps .n { font-weight:700; font-size:28px; color:var(--blue); }
+  .steps .t { font-weight:700; font-size:34px; }
+  .steps .d { font-size:24px; color:var(--sub); }
+  .video { flex:1 0 0; min-width:0; height:100%; border-radius:16px; overflow:hidden; background:var(--ink); }
+  .video video { display:block; width:100%; height:100%; object-fit:contain; background:var(--ink); }
+
+  /* 03 구조 */
+  .arch { flex-direction:column; gap:16px; line-height:1.45; }
+  .arch .label { font-weight:700; font-size:24px; color:var(--sub); }
+  .flow { display:flex; gap:10px; align-items:center; width:100%; }
+  .arrow { flex:none; font-weight:700; font-size:34px; color:var(--sub); white-space:nowrap; }
+  .chip { flex:1 0 0; min-width:0; display:flex; flex-direction:column; gap:2px; padding:16px 18px; border-radius:14px; background:var(--tint); border:2px solid var(--blue); }
+  .chip.human { background:#fff; border-color:var(--ink); }
+  .chip .t { font-weight:700; font-size:28px; }
+  .chip .d { font-size:20px; color:var(--sub); }
+  .chip .d.sb { color:var(--ink); }
+  .inner { flex:1 0 0; min-height:0; display:flex; gap:10px; align-items:center; width:100%; }
+  .box { flex:1 0 0; min-width:0; height:100%; display:flex; flex-direction:column; gap:4px; padding:22px; border-radius:16px; background:var(--tint); border:2px solid var(--blue); }
+  .box.side { flex:none; width:330px; background:#fff; border-color:var(--line); }
+  .box .t { font-weight:700; font-size:30px; }
+  .box .s { font-weight:600; font-size:22px; color:var(--blue); }
+  .box .d { font-size:22px; }
+  .humanbar { display:flex; gap:16px; align-items:center; padding:16px 22px; border-radius:14px; background:#fff; border:2px solid var(--ink); font-weight:600; font-size:24px; }
+  .humanbar .k { flex:none; color:var(--blue); white-space:nowrap; }
+
+  /* 04 설계 판단 */
+  .judge { flex-direction:column; gap:8px; }
+  .judge .head { display:flex; gap:20px; padding:0 24px; font-weight:700; font-size:22px; line-height:1.45; color:var(--sub); }
+  .judge .c1 { flex:none; width:780px; }
+  .judge .c2 { flex:1 0 0; min-width:0; }
+  .judge .card { flex:1 0 0; min-height:0; display:flex; gap:40px; align-items:center; padding:14px 24px; line-height:1.35; font-size:28px; }
+  .judge .card .c1 { font-weight:700; white-space:pre-wrap; }
+  .judge .card .c2 { color:var(--sub); }
+  .role { padding:14px 24px; border-radius:14px; background:var(--tint); font-weight:600; font-size:22px; line-height:1.45; white-space:pre-wrap; }
+
+  /* 05 평가 리포트 */
+  .report { flex-direction:column; gap:10px; }
+  .stats { display:flex; gap:12px; width:100%; }
+  .stat { flex:1 0 0; min-width:0; display:flex; flex-direction:column; gap:2px; padding:18px; }
+  .stat.wide { flex:none; width:470px; }
+  .stat .num { font-weight:700; font-size:36px; line-height:1.25; color:var(--blue); }
+  .stat .cap { font-size:19px; line-height:1.4; color:var(--sub); }
+  .stat.none { background:var(--bg); border:2px dashed var(--dash); border-radius:16px; color:var(--sub); }
+  .stat.none .num { font-size:30px; color:var(--sub); }
+  .thead { display:flex; gap:16px; align-items:center; padding:6px 20px; border-radius:12px; background:var(--ink); color:#fff; font-weight:700; font-size:20px; line-height:1.45; }
+  .report .r1 { flex:none; width:500px; } .report .r2 { flex:none; width:520px; } .report .r3 { flex:1 0 0; min-width:0; }
+  .report .row { flex:1 0 0; min-height:0; display:flex; gap:16px; align-items:center; padding:10px 20px; font-size:20px; line-height:1.35; }
+  .report .row .r1 { font-weight:700; } .report .row .r2 { color:var(--sub); }
+
+  /* 06 AI 활용 과정 */
+  .ai { gap:20px; }
+  .uses { flex:1 0 0; min-width:0; height:100%; display:flex; flex-direction:column; gap:8px; line-height:1.4; }
+  .uses .card { flex:none; display:flex; gap:16px; padding:12px 18px; }
+  .uses .card.col { flex-direction:column; gap:2px; }
+  .uses .k { flex:none; width:150px; font-weight:700; font-size:20px; color:var(--blue); }
+  .uses .col .k { width:auto; }
+  .uses .v { flex:1 0 0; min-width:0; font-size:19px; }
+  .uses .col .v { flex:none; white-space:pre-wrap; }
+  .case { flex:none; width:640px; height:100%; display:flex; flex-direction:column; gap:14px; padding:32px; border-radius:16px; background:var(--tint); border:2px solid var(--tint); }
+  .case .k { font-weight:700; font-size:24px; line-height:1.45; color:var(--blue); }
+  .case .t { font-weight:700; font-size:36px; line-height:1.35; }
+  .case p.d { font-size:28px; line-height:1.5; }
+
+  /* 07 회고 */
+  .retro { gap:24px; }
+  .retro .card { flex:1 0 0; min-width:0; height:100%; display:flex; flex-direction:column; gap:16px; padding:34px; }
+  .retro .t { font-weight:700; font-size:34px; line-height:1.45; }
+  .retro .li { font-weight:500; font-size:30px; line-height:1.5; white-space:pre-wrap; }
+
+  /* 아래 진행 막대와 쪽 번호(디자인에 없는 발표용 표시) */
+  #bar { position:absolute; left:0; bottom:0; height:5px; background:var(--blue); width:0; transition:width .5s cubic-bezier(.2,.7,.2,1); }
+  #page { position:absolute; right:96px; bottom:10px; font-size:18px; line-height:1.45; color:var(--sub); font-variant-numeric:tabular-nums; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .slide, [data-in], #bar { transition-duration:.01s !important; transition-delay:0s !important; transform:none !important; }
+    .active .dot, .active .mascot svg { animation:none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- 00 표지 -->
+  <section class="slide cover">
+    <div class="body">
+      <div class="title">
+        <p class="camp" data-in>AI 네이티브 커리어캠프 2기 · 2차 프로젝트</p>
+        <p class="name" data-in>Opidence</p>
+        <p class="desc" data-in>전사본만 올리면 가설 확인부터 인사이트, 페르소나, 아이디어, 컨셉까지 도출해주는 서비스</p>
+        <span class="dot"></span>
+      </div>
+      <div class="mascot" data-in>
+        <svg width="420" height="420" viewBox="0 0 420 420" fill="none" aria-hidden="true">
+          <defs><clipPath id="hole"><path d="M0 0H420V341.25H328.125C328.125 353.433 314.297 365.118 289.683 373.733C265.069 382.348 231.685 387.188 196.875 387.188C162.065 387.188 128.681 382.348 104.067 373.733C79.4531 365.118 65.625 353.433 65.625 341.25H0V0Z"/></clipPath></defs>
+          <path transform="translate(57.422 287.109)" d="M139.453 100.078C211.941 100.078 270.703 79.5112 270.703 54.1406C270.703 28.77 211.941 8.20312 139.453 8.20312C66.9657 8.20312 8.20312 28.77 8.20312 54.1406C8.20312 79.5112 66.9657 100.078 139.453 100.078Z" fill="#C9CDD2" stroke-width="16.4062" stroke="#16181D"/>
+          <path transform="translate(206.719 82.031)" d="M29.5382 160.781C42.6632 157.5 55.7882 150.938 68.9132 141.094C108.288 121.406 127.976 82.0312 127.976 29.5312" stroke-width="59.0625" stroke-linecap="round" stroke="#16181D"/>
+          <g clip-path="url(#hole)"><path transform="translate(111.121 116.934)" d="M13.5637 289.94C7.00123 184.94 -6.12377 66.8148 66.0637 20.8773C131.689 -18.4977 190.751 40.5648 177.626 106.19C171.064 158.69 151.376 191.502 151.376 289.94H13.5637Z" fill="white" stroke-width="16.4062" stroke="#16181D"/></g>
+          <path transform="translate(223.125 98.4375)" d="M13.1281 144.375C26.2531 141.094 39.3781 134.531 52.5031 124.688C91.8781 105 111.566 65.625 111.566 13.125" stroke-width="26.25" stroke-linecap="round" stroke="white"/>
+          <path transform="translate(57.422 333.047)" d="M8.20312 8.20312C8.20312 20.3865 22.0312 32.0709 46.6454 40.6859C71.2595 49.3008 104.643 54.1406 139.453 54.1406C174.263 54.1406 207.647 49.3008 232.261 40.6859C256.875 32.0709 270.703 20.3865 270.703 8.20312" stroke-width="16.4062" stroke-linecap="round" stroke="#16181D"/>
+          <circle cx="183.75" cy="203.4375" r="12.46875" fill="#16181D"/>
+          <circle cx="236.25" cy="196.875" r="12.46875" fill="#16181D"/>
+          <circle cx="341.25" cy="52.5" r="29.53125" fill="#3366FF"/>
+        </svg>
+      </div>
+    </div>
+    <p class="who" data-in>UX/UI Designer 전새이</p>
+  </section>
+
+  <!-- 01 문제 정의 -->
+  <section class="slide">
+    <p class="eyebrow" data-in>Problem</p>
+    <h1 data-in>문제 정의</h1>
+    <p class="lead" data-in>누가, 어떤 상황에서, 왜 불편한가</p>
+    <div class="body rows">
+      <div class="card" data-in><p class="k">누가</p><p class="v">사용자 인터뷰를 직접 진행하고 정리하는 UX/UI 디자이너와 리서처</p></div>
+      <div class="card" data-in><p class="k">어떤 상황</p><p class="v">인터뷰를 여러 건 마친 뒤,<br>발언 정리 → 묶기 → 가설 확인 → 페르소나 → 아이디어까지 해내야 할 때</p></div>
+      <div class="card" data-in><p class="k">왜 불편</p><p class="v">AI 채팅만으로 체계적으로 정리하기 쉽지 않고 정보가 흩어져요.<br>“누가 그런 말을 했지?”에 빠르게 답하기 어려워요.</p></div>
+    </div>
+  </section>
+
+  <!-- 02 서비스 소개 · 사용법 -->
+  <section class="slide">
+    <p class="eyebrow" data-in>Service</p>
+    <h1 data-in>Opidence 시연</h1>
+    <p class="lead" data-in>전사본을 올리고 [정리 시작]을 누르면, AI가 결론까지 만들고 사람은 확인하고 수정해요.</p>
+    <div class="body demo">
+      <div class="steps">
+        <div class="card" data-in><p class="n">1</p><p class="t">올리기</p><p class="d">인터뷰 전사본(txt)을 올려요</p></div>
+        <div class="card" data-in><p class="n">2</p><p class="t">정리 시작</p><p class="d">약 2분 걸리고, 다른 메뉴를 봐도 계속돼요</p></div>
+        <div class="card" data-in><p class="n">3</p><p class="t">확인하고 고치기</p><p class="d">근거 발언을 보며 확인하고,<br>직접 고치거나 다시 만들어요</p></div>
+      </div>
+      <div class="video" data-in>
+        <video src="오피던스시연영상.mp4" controls playsinline preload="metadata"></video>
+      </div>
+    </div>
+    <p class="foot" data-in>Opidence · opidence.vercel.app</p>
+  </section>
+
+  <!-- 03 심리스한 여정 -->
+  <section class="slide">
+    <p class="eyebrow" data-in>journey</p>
+    <h1 data-in>심리스한 여정</h1>
+    <p class="lead" data-in>사람이 하는 일과 AI가 하는 일을 나눴어요</p>
+    <div class="body arch">
+      <p class="label" data-in>흐름</p>
+      <div class="flow">
+        <div class="chip human" data-in><p class="t">전사본</p><p class="d sb">사람이 올려요</p></div>
+        <p class="arrow" data-in>→</p>
+        <div class="chip" data-in><p class="t">묶기</p><p class="d">코드 → 테마</p></div>
+        <p class="arrow" data-in>→</p>
+        <div class="chip" data-in><p class="t">가설 판정</p><p class="d sb">가설은 사람이 세워요</p></div>
+        <p class="arrow" data-in>→</p>
+        <div class="chip" data-in><p class="t">페르소나</p><p class="d">세 가지 방법</p></div>
+        <p class="arrow" data-in>→</p>
+        <div class="chip" data-in><p class="t">아이디어·컨셉</p><p class="d sb">★는 사람이 줘요</p></div>
+        <p class="arrow" data-in>→</p>
+        <div class="chip" data-in><p class="t">결론</p><p class="d">한 장 정리</p></div>
+      </div>
+      <p class="label" data-in>안쪽 구조</p>
+      <div class="inner">
+        <div class="box" data-in><p class="t">화면</p><p class="s">Next.js</p><p class="d">전사본을 올리고 결과를 봐요</p></div>
+        <p class="arrow" data-in>→</p>
+        <div class="box" data-in><p class="t">AI</p><p class="s">OpenAI</p><p class="d">발언 번호만 돌려줘요</p></div>
+        <p class="arrow" data-in>→</p>
+        <div class="box" data-in><p class="t">원문 대조</p><p class="s">서버</p><p class="d">없는 번호와 진행자 발언은 빼요</p></div>
+        <p class="arrow" data-in>→</p>
+        <div class="box" data-in><p class="t">저장</p><p class="s">Supabase</p><p class="d">내 데이터만 보여요</p></div>
+        <div class="box side" data-in><p class="t">검색 · 찾기</p><p class="s">RAG 챗봇 (LangChain)</p><p class="d">질문에 맞는 발언을 찾아 답해요</p></div>
+      </div>
+      <div class="humanbar" data-in><p class="k">사람이 하는 것</p><p class="pre">전사본 올리기  ·  가설 세우기  ·  아이디어 고르기(★)  ·  결과 수정</p></div>
+    </div>
+  </section>
+
+  <!-- 04 설계 판단 -->
+  <section class="slide">
+    <p class="eyebrow" data-in>Decisions</p>
+    <h1 data-in>설계 판단</h1>
+    <p class="lead" data-in>“사용자가 덜 하게 하면서, 결과는 믿을 수 있게 하려면?”</p>
+    <div class="body judge">
+      <div class="head" data-in><p class="c1">판단</p><p class="c2">맞바꾼 것</p></div>
+      <div class="card" data-in><p class="c1">1  전사본만 올리면 끝까지 자동으로</p><p class="c2">단계별 세밀한 조절 대신 모든 결과에 [수정]과 [다시 만들기]를 붙였어요</p></div>
+      <div class="card" data-in><p class="c1">3  판정은 AI가 아니라 원문과 대조된 참가자 수로, 차이 2명 이상일 때만</p><p class="c2">“일치”가 줄어드는 대신 과장하지 않게 했어요</p></div>
+      <div class="card" data-in><p class="c1">4  장점도 숨기지 않기 (불편·니즈·장점)</p><p class="c2">목적(불편 찾기)에 딱 맞진 않지만 데이터를 있는 그대로 보여 줘요</p></div>
+      <div class="card" data-in><p class="c1">5  가설 세우기와 아이디어 고르기는 AI에게 맡기지 않기</p><p class="c2">자동화 범위가 줄어드는 대신 AI가 만들고 AI가 채점하는 일을 막았어요</p></div>
+      <p class="role" data-in>문제 정의·화면 판단·결과 확인(나)  /  구현·테스트(Claude Code)  /  설계 정리·Figma·DB 검토(Claude)</p>
+    </div>
+  </section>
+
+  <!-- 05 평가 리포트 -->
+  <section class="slide">
+    <p class="eyebrow" data-in>Report</p>
+    <h1 data-in>평가 리포트</h1>
+    <p class="lead" data-in>전후를 숫자로 비교하고, 실패는 원인까지 봤어요</p>
+    <div class="body report">
+      <div class="stats">
+        <div class="card stat wide" data-in><p class="num">106초 (2분 미만)</p><p class="cap">전체 정리 시간 (실제 호출 1회씩)</p></div>
+        <div class="card stat" data-in><p class="num">196개</p><p class="cap">테스트 통과</p></div>
+        <div class="card stat" data-in><p class="num">40개 → 24개</p><p class="cap">코드(발언 이름표) 개수<br>프롬프트에서 ‘같은 뜻은 합치기’ 수정</p></div>
+        <div class="stat none" data-in><p class="num">측정 안 함</p><p class="cap">사람이 직접 정리할 때와의 시간 비교<br>→ 회고의 다음 할 일</p></div>
+      </div>
+      <div class="thead" data-in><p class="r1">무슨 일</p><p class="r2">원인</p><p class="r3">고친 것</p></div>
+      <div class="card row" data-in><p class="r1">같은 가설의 판정이 호출마다 달랐어요</p><p class="r2">AI가 고르는 근거 발언이 매번 달라요</p><p class="r3">판정 규칙을 엄격하게, 사람이 판정을 고칠 수 있게</p></div>
+      <div class="card row" data-in><p class="r1">코드가 너무 잘게 나뉘었어요</p><p class="r2">프롬프트에 합치는 기준이 약했어요</p><p class="r3">v3.1에서 합치기 기준 추가</p></div>
+      <div class="card row" data-in><p class="r1">미리보기가 열리지 않았어요</p><p class="r2">환경 변수 2개가 Production에만 있었어요</p><p class="r3">Preview에도 넣고 다시 배포</p></div>
+    </div>
+  </section>
+
+  <!-- 06 AI 활용 과정 -->
+  <section class="slide">
+    <p class="eyebrow" data-in>Process</p>
+    <h1 data-in>AI 활용 과정</h1>
+    <p class="lead" data-in>Supabase DB · Next.js · RAG 챗봇(LangChain)</p>
+    <div class="body ai">
+      <div class="uses">
+        <div class="card" data-in><p class="k">Claude Code</p><p class="v">구현, 테스트, 커밋, Playwright로 화면 캡처와 가로 넘침·버튼 확인</p></div>
+        <div class="card" data-in><p class="k">Claude 채팅</p><p class="v">기획과 문제 재정의, 화면 설계, 문서(PRD·IA·결정 기록), Figma MCP로 예시 화면과 발표 자료 그리기·직접 고친 디자인 대조, Supabase MCP로 DB 변경 실행과 확인 쿼리, 웹 프로토타입, PDF 읽기로 강의 자료 반영</p></div>
+        <div class="card" data-in><p class="k">스킬</p><p class="v">ux-writing-kr(화면 문구), Figma 스킬(figma-use, figma-generate-design), frontend-design(프로토타입), artifact-design(JTBD 시안)</p></div>
+        <div class="card" data-in><p class="k">Figma MCP</p><p class="v">디자인 시안 구현</p></div>
+        <div class="card col" data-in><p class="k">프롬프트 변경 기록 · 전체는 docs/제출/프롬프트.md</p><p class="v">묶음 v3(코드 → 테마) → v3.1(같은 뜻 합치기, 40 → 24개) → v3.2(불편·니즈·장점)  /  페르소나-행동 v2(행동 아키타입)  /  JTBD v2(4컷)  /  결론 v2(지켜야 할 강점)</p></div>
+        <div class="card col" data-in><p class="k">CLAUDE.md · 실수가 생길 때마다 규칙으로 남겼어요</p><p class="v">디자인은 기준 문서와 같은 모양으로  ·  점검에 걸리면 푸시하지 않기  ·  위험 명령은 승인 뒤에</p></div>
+      </div>
+      <div class="case" data-in>
+        <p class="k">AI 실수 고친 사례</p>
+        <p class="t">디자인이 하나도 반영되지 않았어요.</p>
+        <p class="d">원인은 AI가 아니라 제가 쓴 문서였어요.<br>“프로토타입은 흐름만 참고하라”고 적었거든요.</p>
+        <p class="d blue">그 뒤로 “화면은 디자인 기준 문서와 프로토타입과 같은 모양으로 만든다. 다 만들면 프로토타입과 비교한 표를 보여 준다.”는 규칙을 넣었어요.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 07 회고 -->
+  <section class="slide">
+    <p class="eyebrow" data-in>Retrospective</p>
+    <h1 data-in>회고</h1>
+    <p class="lead" data-in>한계와 다음 단계</p>
+    <div class="body retro">
+      <div class="card" data-in>
+        <p class="t" style="color:var(--red)">한계</p>
+        <p class="li">·  같은 가설도 판정이 달라질 수 있어요</p>
+        <p class="li">·  근거 일치율과 사람 대비 시간을 아직 재지 못했어요</p>
+      </div>
+      <div class="card" data-in>
+        <p class="t blue">최종 프로젝트로 이어갈 것</p>
+        <p class="li">·  실제 인터뷰로 사용성 테스트와 측정</p>
+        <p class="li">·  녹음 올리기와 검수</p>
+        <p class="li">·  여러 명 인터뷰</p>
+        <p class="li">·  설문(정량) 분석</p>
+        <p class="li">·  실제 유저 사용성 테스트</p>
+      </div>
+    </div>
+  </section>
+
+  <div id="page"></div>
+  <div id="bar"></div>
+</div>
+
+<script>
+  const stage = document.getElementById("stage");
+  const slides = [...document.querySelectorAll(".slide")];
+  const bar = document.getElementById("bar");
+  const page = document.getElementById("page");
+  let current = -1;
+
+  // 슬라이드마다 덩어리에 등장 순서를 매긴다
+  slides.forEach((s) => s.querySelectorAll("[data-in]").forEach((el, i) => el.style.setProperty("--i", i)));
+
+  function fit() {
+    stage.style.setProperty("--scale", Math.min(innerWidth / 1920, innerHeight / 1080));
+  }
+
+  function go(n) {
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    if (n === current) return;
+    slides[current]?.querySelector("video")?.pause(); // 떠나는 슬라이드의 영상은 멈춘다
+    slides.forEach((s, i) => {
+      s.classList.toggle("active", i === n);
+      s.classList.toggle("before", i < n); // 지나온 슬라이드는 왼쪽으로, 남은 슬라이드는 오른쪽에서
+    });
+    current = n;
+    bar.style.width = ((n + 1) / slides.length) * 100 + "%";
+    page.textContent = n === 0 ? "" : `${n} / ${slides.length - 1}`;
+    history.replaceState(null, "", "#" + n);
+  }
+
+  // 화살표는 항상 슬라이드를 넘긴다. 스페이스는 영상이 있는 슬라이드에서는 재생/멈춤, 아니면 다음.
+  addEventListener("keydown", (e) => {
+    const video = slides[current].querySelector("video");
+    const key = e.key;
+    if (key === "ArrowRight" || key === "ArrowDown" || key === "PageDown") go(current + 1);
+    else if (key === "ArrowLeft" || key === "ArrowUp" || key === "PageUp") go(current - 1);
+    else if (key === " " || key === "Enter") {
+      if (video) video.paused ? video.play() : video.pause();
+      else go(current + 1);
+    } else if (key === "Home") go(0);
+    else if (key === "End") go(slides.length - 1);
+    else if (key === "f" || key === "F") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    else return;
+    e.preventDefault();
+    document.activeElement?.blur?.(); // 영상에 초점이 남아 화살표가 영상 탐색으로 가는 것을 막는다
+  }, true);
+
+  // 화면 왼쪽 1/4을 누르면 이전, 나머지는 다음. 영상 위에서는 넘기지 않는다.
+  addEventListener("click", (e) => {
+    if (e.target.closest("video")) return;
+    go(current + (e.clientX < innerWidth / 4 ? -1 : 1));
+  });
+
+  addEventListener("resize", fit);
+  fit();
+  go(parseInt(location.hash.slice(1), 10) || 0);
+</script>
+</body>
+</html>
