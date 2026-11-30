@@ -3,7 +3,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
-import { ensureUser, signedIn } from "@/lib/auth";
+import { ensureUser, signOut, signedIn } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { listTranscripts, saveTranscript } from "@/lib/store";
 import type { Roles } from "@/lib/speakers";
@@ -77,4 +77,12 @@ export async function remove(label: string): Promise<Problem[]> {
   if (error) console.error("전사본 삭제 실패:", error.code, error.message);
   revalidatePath("/", "layout");
   return error ? [{ message: "지우지 못했어요. 잠시 뒤 다시 시도해 주세요." }] : [];
+}
+
+// 새로 시작하기(개발용): 지금 사용자를 내보내 빈 작업 공간으로 돌아간다. 성공하면 true.
+export async function startOver(): Promise<boolean> {
+  if (process.env.NODE_ENV === "production") return false; // 개발용: 배포에서는 화면에 버튼이 없고, 직접 호출해도 아무 일도 하지 않는다
+  const ok = await signOut();
+  revalidatePath("/", "layout");
+  return ok;
 }

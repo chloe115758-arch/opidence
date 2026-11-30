@@ -67,7 +67,7 @@ html body {
   .brand { padding: 8px 14px 20px; }
   .brand b { display: block; font-size: 18px; }
   .brand span { font-size: 13px; color: var(--sub); font-weight: 500; }
-  .nav { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 8px; border: 0; background: none; text-align: left; font-weight: 500; color: var(--sub); width: 100%; }
+  .nav { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 8px; border: 0; background: none; text-align: left; font-weight: 500; color: var(--sub); width: 100%; cursor: pointer; }
   .nav i { display: none; } /* 메뉴 아이콘 자리. 아이콘이 정해지면 16px 아이콘을 넣는다(design-handoff.md) */
   .nav[aria-current="page"] { background: var(--acc-bg); color: var(--acc); font-weight: 600; }
   .nav:hover:not([aria-current="page"]) { background: var(--bg); }

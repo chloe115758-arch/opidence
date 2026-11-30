@@ -16,3 +16,12 @@ export async function ensureUser(): Promise<SupabaseClient | null> {
   if (error) console.error("익명 로그인 실패:", error.code, error.message);
   return error ? null : db;
 }
+
+// 지금 사용자를 내보낸다. 익명 사용자는 다시 로그인할 수 없으므로, 올려 둔 데이터는 DB에 남지만 이 브라우저에서 다시 볼 수 없다.
+// 다음에 저장할 때 ensureUser가 새 사용자를 만든다. 성공하면 true.
+export async function signOut(): Promise<boolean> {
+  const db = await createClient();
+  const { error } = await db.auth.signOut();
+  if (error) console.error("로그아웃 실패:", error.code, error.message);
+  return !error;
+}
