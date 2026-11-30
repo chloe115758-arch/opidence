@@ -200,11 +200,13 @@ export default function Landing() {
         <section className="lhero">
           <div className="lwrap lhero-in">
             <h1>
-              리서치 A to Z
+              리서치의 A to Z
               <br />
-              <em>Opidence</em>로 빠르고 똑똑하게
+              <em>Opidence</em>로
+              <br />
+              빠르고 똑똑하게
             </h1>
-            {/* 대표 캐릭터 셋을 오른쪽에 지그재그로: 아래로 갈수록 커지고, 맨 아래 가장 큰 것이 파비콘의 캐릭터다 */}
+            {/* 대표 캐릭터 셋을 오른쪽에 지그재그로: 아래로 갈수록 커지고, 맨 아래 가장 큰 것이 파비콘의 캐릭터다. 위에서부터 차례로 스윽 나타난다 */}
             <div className="lhero-chs" aria-hidden="true">
               <Character name="search" className="c1" />
               <Character name="group" className="c2" />

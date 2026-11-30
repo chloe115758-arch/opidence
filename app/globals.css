@@ -223,14 +223,20 @@ body {
   .lhero-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: end; align-content: center; min-height: min(600px, calc(100svh - 220px)); }
   .lhero h1, .lhero-body { grid-column: 1; }
   .lhero-body { align-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 28px; min-width: 0; }
-  .lhero h1 { margin: 0; font-size: clamp(30px, 5vw, 64px); line-height: 1.14; font-weight: 800; letter-spacing: -.03em; word-break: keep-all; }
+  .lhero h1 { margin: 0; font-size: clamp(32px, 5.8vw, 74px); line-height: 1.14; font-weight: 800; letter-spacing: -.03em; word-break: keep-all; }
   .lhero h1 em { font-style: normal; color: var(--acc); }
   .llead { margin: 0; font-size: clamp(16px, 1.45vw, 18px); line-height: 1.7; font-weight: 500; color: var(--sub); word-break: keep-all; }
   .llead span { display: block; }
-  .lhero-chs { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: flex; flex-direction: column; gap: 20px; width: clamp(200px, 22vw, 270px); }
-  .lhero-chs .c1 { height: clamp(64px, 7vw, 92px); align-self: flex-end; }
-  .lhero-chs .c2 { height: clamp(96px, 10.5vw, 136px); align-self: flex-start; }
-  .lhero-chs .c3 { height: clamp(150px, 16.5vw, 214px); align-self: flex-end; }
+  .lhero-chs { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: flex; flex-direction: column; gap: 20px; width: clamp(230px, 27vw, 340px); }
+  .lhero-chs .c1 { height: clamp(80px, 9.4vw, 120px); align-self: flex-end; }
+  .lhero-chs .c2 { height: clamp(116px, 13.4vw, 172px); align-self: flex-start; }
+  .lhero-chs .c3 { height: clamp(176px, 20.4vw, 262px); align-self: flex-end; }
+  /* 위에서부터 차례로 스윽 나타난다. 기본 상태가 "보임"이라, 동작 줄이기를 켠 기기에서는 처음부터 다 보인다 */
+  .lhero-chs .lchar { animation: lrise .7s cubic-bezier(.2, .7, .2, 1) both; }
+  .lhero-chs .c1 { animation-delay: .15s; }
+  .lhero-chs .c2 { animation-delay: .45s; }
+  .lhero-chs .c3 { animation-delay: .75s; }
+  @keyframes lrise { from { opacity: 0; transform: translateY(-14px); } }
 
   .lsec { padding: 112px 0; scroll-margin-top: 56px; }
   .lband { background: var(--surface); }
