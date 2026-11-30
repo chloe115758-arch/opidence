@@ -190,4 +190,4 @@ export function mergeEdit(stored: unknown, sent: unknown, key = ""): unknown {
 }
 
 // 지금 만들 수 있는 단계. 화면이 생기는 대로 더한다([정리 시작]은 이 안에서만 돈다).
-export const AVAILABLE: Kind[] = ["insights", "hypotheses"];
+export const AVAILABLE: Kind[] = ["insights", "hypotheses", "persona_goal", "features", "conclusion"];

@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { buildReport, reportFileName, type ReportInsight } from "@/lib/report";
+import { buildReport, reportFileName, type ReportExtra, type ReportInsight } from "@/lib/report";
 import { PageHead } from "./Page";
 import { Banner, Button, toast } from "./ui";
 
 // 리포트: 저장된 묶음·요약·근거를 Markdown 글로 정리해 보여 주고, 복사하거나 파일로 받는다(프로토타입의 리포트 화면).
 // 글은 브라우저에서 만든다(서버로 보내는 것도, 새로 AI를 부르는 것도 없다). 만드는 규칙은 lib/report.ts.
-export function Report({ insights, transcriptCount, analyzedAt }: { insights: ReportInsight[]; transcriptCount: number; analyzedAt: string | null }) {
+export function Report({ insights, transcriptCount, analyzedAt, extra }: { insights: ReportInsight[]; transcriptCount: number; analyzedAt: string | null; extra?: ReportExtra }) {
   const [now] = useState(() => new Date()); // "만든 날"은 화면을 연 날이다
-  const text = buildReport({ insights, transcriptCount, analyzedAt, now });
+  const text = buildReport({ insights, transcriptCount, analyzedAt, now, extra });
 
   function download() {
     // BOM은 붙이지 않는다: 일부 Markdown 뷰어가 첫 줄을 깨뜨린다
