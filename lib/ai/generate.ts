@@ -132,16 +132,15 @@ function mock(kind: Kind, { hypotheses, transcripts }: Input) {
     };
   if (kind === "persona_behavior")
     return {
-      personas: ["(가짜) 매일 확인하는 사람", "(가짜) 가끔 쓰는 사람"].map((name, i) => ({
+      archetypes: ["(가짜) 미리 확인하는 사람", "(가짜) 일단 해 보는 사람", "(가짜) 근거가 없는 유형"].map((name, i) => ({
         name,
-        summary: "가짜 응답이에요. 이 사람의 행동을 한 문장으로 써요.",
-        scales: [
-          { label: "이용 빈도", level: i === 0 ? 5 : 2 },
-          { label: "앱에 기대는 정도", level: i === 0 ? 4 : 2 },
-          { label: "미리 확인하는 정도", level: i === 0 ? 5 : 1 },
-        ],
+        summary: "가짜 응답이에요. 이 유형의 행동을 한 문장으로 써요.",
         behaviors: ["나가기 전에 앱을 확인한다"],
-        utterance_ids: pick(i * 2, 3),
+        needs: ["끝났는지 바로 알고 싶다"],
+        goals: i === 0 ? ["늦지 않게 도착하고 싶다"] : [],
+        pains: ["앱의 정보를 믿기 어렵다"],
+        // 세 번째는 근거가 모두 걸러진다(화면에 "추측"으로 표시돼야 한다)
+        utterance_ids: i === 2 ? ["Z-93", mod] : pick(i * 2, 3),
       })),
     };
   if (kind === "persona_jtbd")

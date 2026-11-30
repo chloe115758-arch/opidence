@@ -13,12 +13,12 @@ export type Kind = (typeof KINDS)[number] | (typeof EXTRA_KINDS)[number];
 export const isKind = (v: unknown): v is Kind => ([...KINDS, ...EXTRA_KINDS] as unknown[]).includes(v);
 export const KIND_LABEL: Record<Kind, string> = {
   insights: "인사이트", hypotheses: "가설 판정", persona_goal: "페르소나", features: "아이디어·컨셉", conclusion: "결론",
-  persona_behavior: "행동 변수 페르소나", persona_jtbd: "JTBD",
+  persona_behavior: "행동 아키타입", persona_jtbd: "JTBD",
 };
 // 문장에 넣을 때 쓰는 "~을/를" 붙인 이름
 export const KIND_OBJECT: Record<Kind, string> = {
   insights: "인사이트를", hypotheses: "가설 판정을", persona_goal: "페르소나를", features: "아이디어·컨셉을", conclusion: "결론을",
-  persona_behavior: "행동 변수 페르소나를", persona_jtbd: "JTBD를",
+  persona_behavior: "행동 아키타입을", persona_jtbd: "JTBD를",
 };
 // 프롬프트 파일(prompts/)과 쓰는 버전. 고칠 때는 파일에 새 버전을 더하고 여기 숫자를 바꾼다.
 export const PROMPT: Record<Kind, { file: string; version: string }> = {
@@ -27,7 +27,7 @@ export const PROMPT: Record<Kind, { file: string; version: string }> = {
   persona_goal: { file: "페르소나.md", version: "v1" },
   features: { file: "아이디어.md", version: "v1" }, // 아이디어·컨셉 단계. 컨셉은 prompts/컨셉.md를 따로 읽는다(lib/ai/ideate.ts)
   conclusion: { file: "결론.md", version: "v3" },
-  persona_behavior: { file: "페르소나-행동.md", version: "v1" },
+  persona_behavior: { file: "페르소나-행동.md", version: "v2" },
   persona_jtbd: { file: "페르소나-JTBD.md", version: "v1" },
 };
 
@@ -44,8 +44,9 @@ export type CodeItem = { name: string; ids: string[]; theme: number };
 export type HypothesisItem = { text: string; summary: string; support: string[]; counter: string[]; mixed: string[]; verdict?: Verdict };
 export type PersonaItem = { name: string; summary: string; goals: string[]; pains: string[]; behaviors: string[]; ids: string[] };
 export type FeatureItem = { title: string; reason: string; ids: string[] };
-// 행동 변수: 행동의 정도(1~5)로 사람을 나눈다. level은 사람이 고치지 않는다(글자만 고친다).
-export type BehaviorItem = { name: string; summary: string; scales: { label: string; level: number }[]; behaviors: string[]; ids: string[] };
+// 행동 아키타입: 인구 정보 없이 행동·니즈·목표·힘든 점으로 사람의 유형을 그린다.
+// scales(행동의 정도 1~5)는 예전 "행동 변수" 결과에만 있다. 새로 만든 결과에는 needs·goals·pains가 있다.
+export type BehaviorItem = { name: string; summary: string; behaviors: string[]; needs?: string[]; goals?: string[]; pains?: string[]; scales?: { label: string; level: number }[]; ids: string[] };
 export type Bodies = {
   insights: { items: InsightItem[]; codes?: CodeItem[] }; // codes가 없으면 코드 단계가 생기기 전에 만든 결과다
   hypotheses: { items: HypothesisItem[] };
@@ -73,7 +74,7 @@ export const FORMAT = {
   }),
   conclusion: z.object({ problem: z.string(), insights: strList, proposals: strList, strength: z.string(), limits: strList, utterance_ids: idList }),
   persona_behavior: z.object({
-    personas: z.array(z.object({ name: z.string(), summary: z.string(), scales: z.array(z.object({ label: z.string(), level: z.number().int() })), behaviors: strList, utterance_ids: idList })).max(3),
+    archetypes: z.array(z.object({ name: z.string(), summary: z.string(), behaviors: strList, needs: strList, goals: strList, pains: strList, utterance_ids: idList })).max(4),
   }),
   persona_jtbd: z.object({ jobs: z.array(z.object({ situation: z.string(), story: z.string(), utterance_ids: idList })).max(4) }),
 } satisfies Record<Kind, z.ZodType>;
@@ -132,14 +133,8 @@ export function toBody<K extends Kind>(kind: K, raw: unknown, hypotheses: string
     return mvp.length ? done({ mvp, nice: f.nice.map(feature).filter((x) => x.title) }) : null;
   }
   if (kind === "persona_behavior") {
-    const items = (d as z.infer<typeof FORMAT.persona_behavior>).personas
-      .map((p) => ({
-        name: txt(p.name, 60),
-        summary: txt(p.summary, 300),
-        scales: p.scales.map((s) => ({ label: txt(s.label, 30), level: Math.min(5, Math.max(1, Math.round(s.level))) })).filter((s) => s.label).slice(0, 5),
-        behaviors: lines(p.behaviors),
-        ids: ids(p.utterance_ids),
-      }))
+    const items = (d as z.infer<typeof FORMAT.persona_behavior>).archetypes
+      .map((p) => ({ name: txt(p.name, 60), summary: txt(p.summary, 300), behaviors: lines(p.behaviors), needs: lines(p.needs), goals: lines(p.goals), pains: lines(p.pains), ids: ids(p.utterance_ids) }))
       .filter((p) => p.name);
     return items.length ? done({ items }) : null;
   }
