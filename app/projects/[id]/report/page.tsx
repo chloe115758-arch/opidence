@@ -3,7 +3,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { EmptyCard, PageHead } from "@/components/Page";
 import { Report } from "@/components/Report";
-import { getInsights, getLastAnalysisAt, getTranscripts } from "@/lib/data";
+import { getState } from "@/lib/pipeline";
+import { rankInsights, type Bodies } from "@/lib/results";
 
 // 리포트: 인사이트가 있으면 Markdown 리포트, 없으면 빈 상태. 섹션 고르기는 9단계에서 만든다.
 type Params = Promise<{ id: string }>;
@@ -19,9 +20,12 @@ export default function ReportPage({ params }: { params: Params }) {
 async function Body({ params }: { params: Params }) {
   await connection();
   const { id } = await params;
-  const [transcripts, insights, analyzedAt] = await Promise.all([getTranscripts(id), getInsights(id), getLastAnalysisAt(id)]);
+  const { transcripts, results, utterances } = await getState(id);
+  // 묶음은 참가자 수 순으로, 근거는 원문과 대조한 결과로 넘긴다
+  const insights = rankInsights((results.insights?.body as Bodies["insights"] | undefined)?.items ?? [], utterances).map(({ item, evidence }) => ({ title: item.title, summary: item.summary, evidence: evidence.checked }));
+  const analyzedAt = results.insights?.updatedAt ?? null;
   if (insights.length > 0)
-    return <Report insights={insights.map(({ title, summary, evidence }) => ({ title, summary, evidence }))} transcriptCount={transcripts.length} analyzedAt={analyzedAt} />;
+    return <Report insights={insights} transcriptCount={transcripts.length} analyzedAt={analyzedAt} />;
   return (
     <>
       <PageHead title="리포트" />

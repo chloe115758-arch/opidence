@@ -5,7 +5,9 @@ import { loadSamples, remove } from "@/app/actions";
 import { EmptyCard, PageHead } from "@/components/Page";
 import { TranscriptListSkeleton, UploadBoxSkeleton } from "@/components/Skeletons";
 import { ActionButton, UploadForm } from "@/components/Upload";
+import { Pipeline } from "@/components/Pipeline";
 import { getTranscripts, getUsedLabels } from "@/lib/data";
+import { getState } from "@/lib/pipeline";
 import { MAX_CHARS, MAX_TRANSCRIPTS } from "@/lib/transcript";
 
 // 인터뷰: 올리기 카드 + 올린 인터뷰 목록(프로토타입의 인터뷰 화면).
@@ -20,10 +22,32 @@ export default function Interviews({ params }: { params: Params }) {
       <Suspense fallback={<UploadBoxSkeleton />}>
         <UploadBox params={params} />
       </Suspense>
+      <Suspense fallback={null}>
+        <Organize params={params} />
+      </Suspense>
       <Suspense fallback={<TranscriptListSkeleton />}>
         <TranscriptList params={params} />
       </Suspense>
     </>
+  );
+}
+
+// 인터뷰가 있으면 [정리 시작]을 보여 준다. 사용자가 하는 일은 올리기까지이고, 나머지는 이 버튼 하나로 AI가 만든다.
+async function Organize({ params }: { params: Params }) {
+  await connection();
+  const { id } = await params;
+  const { transcripts, steps, changed } = await getState(id);
+  if (transcripts.length === 0) return null;
+  return (
+    <section className="card">
+      <div className="card-h">
+        <h2>정리하기</h2>
+        <Link href={`/projects/${id}/insights`} className="link">
+          인사이트 보기 →
+        </Link>
+      </div>
+      <Pipeline project={id} steps={steps} changed={changed} />
+    </section>
   );
 }
 

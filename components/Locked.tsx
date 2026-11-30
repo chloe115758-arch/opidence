@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { getInsights, getTranscripts } from "@/lib/data";
+import { getResults, getTranscripts } from "@/lib/data";
 import { LockedCard, PageHead } from "./Page";
 
 type Params = Promise<{ id: string }>;
@@ -20,6 +20,6 @@ export function Locked({ title, topic, params }: { title: string; topic: string;
 async function State({ title, topic, params }: { title: string; topic: string; params: Params }) {
   await connection();
   const { id } = await params;
-  const [transcripts, insights] = await Promise.all([getTranscripts(id), getInsights(id)]);
-  return <LockedCard base={`/projects/${id}`} title={title} topic={topic} interviews={transcripts.length} insights={insights.length} />;
+  const [transcripts, results] = await Promise.all([getTranscripts(id), getResults(id)]);
+  return <LockedCard base={`/projects/${id}`} title={title} topic={topic} interviews={transcripts.length} insights={results.insights ? 1 : 0} />;
 }

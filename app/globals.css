@@ -86,7 +86,8 @@ body {
   .card.empty p { margin: 0; color: var(--sub); max-width: 520px; }
   .card.empty svg { height: 120px; width: auto; }
   .chip { border: 1px solid var(--line); background: var(--surface); color: var(--sub); border-radius: 999px; padding: 7px 14px; font-weight: 500; font-size: 13px; }
-  .chip[aria-pressed="true"] { background: var(--acc-bg); color: var(--acc); border-color: transparent; font-weight: 600; }
+  .chip[aria-pressed="true"], .chip[aria-current="page"] { background: var(--acc-bg); color: var(--acc); border-color: transparent; font-weight: 600; }
+  .field select:focus { border-color: var(--acc); outline: none; box-shadow: 0 0 0 1px var(--acc); }
   .flow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
   /* 아래는 design-reference.css의 줄을 그대로 옮긴 것이다(값을 바꾸지 않는다) */

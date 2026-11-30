@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { signedIn } from "./auth";
 import type { Checked } from "./evidence";
 import { isProjectId, type ProjectInput } from "./project";
+import { isKind, type Kind, type Results, type Source } from "./results";
 import type { Parsed } from "./transcript";
 import type { Transcript, Utterance } from "./types";
 
@@ -295,4 +296,35 @@ export async function createProject(db: SupabaseClient, p: ProjectInput): Promis
   console.error("가설 저장 실패:", hypError.code, hypError.message);
   await db.from("projects").delete().eq("id", data.id);
   return failed;
+}
+
+// ───────────── 결과 (v2: 묶음·가설 판정·페르소나·기능·결론) ─────────────
+
+export const DAILY_RESULTS = 30; // DB 트리거 result_runs_limit와 같다
+
+// 프로젝트의 결과 전부. 종류마다 1행이다.
+export async function getResults(db: SupabaseClient, project: string): Promise<Results> {
+  if (!(await signedIn(db))) return {};
+  const { data, error } = await db.from("project_results").select("kind, body, edited, source, updated_at").eq("project_id", project);
+  if (error) throw new Error(`결과를 불러오지 못했습니다(${error.code}).`);
+  const out: Results = {};
+  for (const r of data) if (isKind(r.kind)) out[r.kind] = { body: r.body, edited: r.edited, source: (r.source ?? {}) as Source, updatedAt: r.updated_at };
+  return out;
+}
+
+// AI가 만든 결과를 저장한다. 이미 있으면 직전 내용을 previous에 남기고 덮어쓴다(고친 표시는 지운다). 실패하면 오류 코드.
+export async function saveResult(db: SupabaseClient, project: string, kind: Kind, body: unknown, source: Source): Promise<string | null> {
+  const { data: old, error: readError } = await db.from("project_results").select("id, body").eq("project_id", project).eq("kind", kind).maybeSingle();
+  if (readError) return readError.code ?? "read";
+  const { error } = old
+    ? await db.from("project_results").update({ body, edited: false, previous: old.body, source }).eq("id", old.id)
+    : await db.from("project_results").insert({ project_id: project, kind, body, source });
+  return error ? (error.code ?? "save") : null;
+}
+
+// 사람이 고친 내용을 저장한다. source는 그대로 둔다(무엇을 보고 만든 결과인지는 바뀌지 않았다).
+export async function editResult(db: SupabaseClient, project: string, kind: Kind, body: unknown): Promise<boolean> {
+  const { data, error } = await db.from("project_results").update({ body, edited: true }).eq("project_id", project).eq("kind", kind).select("id");
+  if (error) console.error("결과 수정 실패:", error.code, error.message);
+  return !error && data.length === 1;
 }

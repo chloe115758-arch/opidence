@@ -1,0 +1,98 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { aiConfig } from "@/lib/ai/cluster";
+import { generate, loadPromptFor } from "@/lib/ai/generate";
+import { signedIn } from "@/lib/auth";
+import { failure, failureFromError } from "@/lib/failure";
+import { isProjectId } from "@/lib/project";
+import { KIND_LABEL, evidenceOf, hypothesesMark, idsOf, interviewsMark, isKind, mergeEdit, sourceFor, toBody, type Kind } from "@/lib/results";
+import { DAILY_RESULTS, editResult, getProject, getResults, loadForAnalysis, saveResult } from "@/lib/store";
+import { createClient } from "@/lib/supabase/server";
+
+// 성공하면 { ok: true }. 실패하면 사용자에게 보여 줄 문구와, 다시 해서 풀릴 수 있는 실패인지(retry).
+export type StepResult = { ok: true } | { ok: false; message: string; retry: boolean };
+
+// 결과 하나를 AI로 만든다. [정리 시작]은 화면이 이 액션을 단계마다 차례로 부른다(한 단계가 끝날 때마다 저장되어, 중간에 실패해도 앞 단계는 남는다).
+// 근거 규칙: AI는 발언 번호만 돌려주고, 여기서 이 프로젝트의 원문과 대조한다. 없는 번호와 진행자 발언은 근거로 세지 않는다.
+export async function runStep(project: string, kind: Kind): Promise<StepResult> {
+  const fail = (message: string, retry = false): StepResult => ({ ok: false, message, retry });
+  // 개발 환경에서만 원인(키, 모델 이름, 크레딧)을 문구에 쓴다. 배포에서는 서버 기록에만 남는다.
+  const dev = process.env.NODE_ENV !== "production";
+  const fromFailure = (f: ReturnType<typeof failure>) => fail(f.message, f.retry);
+
+  const db = await createClient();
+  if (!isProjectId(project) || !isKind(kind) || !(await signedIn(db))) return fail("프로젝트를 찾지 못했어요. 프로젝트 목록에서 다시 들어와 주세요.");
+  const info = await getProject(db, project);
+  if (!info) return fail("프로젝트를 찾지 못했어요. 프로젝트 목록에서 다시 들어와 주세요.");
+  const { transcripts } = await loadForAnalysis(db, project);
+  if (transcripts.length === 0) return fail("인터뷰를 먼저 올려 주세요.");
+  if (kind === "hypotheses" && info.hypotheses.length === 0) return fail("판정할 가설이 없어요. 홈에서 가설을 먼저 써 주세요.");
+  const results = await getResults(db, project);
+  if (kind !== "insights" && kind !== "hypotheses" && !results.insights) return fail("먼저 인사이트를 만들어 주세요.");
+
+  const config = aiConfig();
+  if (!config) return fromFailure(failure("setup", { task: "analysis", dev }));
+  const prompt = await loadPromptFor(kind);
+  const existing = !!results[kind];
+
+  // AI를 부르기 전에 기록부터 남긴다. 하루 30회 제한은 이 행을 넣을 때 DB가 건다.
+  const { data: run, error: refused } = await db.from("result_runs").insert({ project_id: project, kind, prompt_version: prompt.version, model: config.model }).select("id").single();
+  if (refused) {
+    if (refused.code === "23514") return fromFailure(failure("limit", { task: "analysis", dev, max: DAILY_RESULTS }));
+    console.error("만들기 기록 저장 실패:", refused.code, refused.message);
+    return fromFailure(failure("start", { task: "analysis", dev }));
+  }
+  const started = Date.now();
+  const finish = async (result: Record<string, unknown>) => {
+    const { error } = await db.from("result_runs").update({ ...result, duration_ms: Date.now() - started }).eq("id", run.id);
+    if (error) console.error("만들기 기록 갱신 실패:", error.code, error.message);
+  };
+
+  const input = { purpose: info.purpose, hypotheses: info.hypotheses, transcripts, results };
+  let response;
+  try {
+    response = await generate(kind, config, prompt.text, input);
+  } catch (e) {
+    // 키 값이 섞여 나오지 않도록 오류 이름과 상태 코드만 남긴다
+    const err = e as { name?: string; status?: number; code?: string };
+    console.error("OpenAI 호출 실패:", kind, err.name, err.status, err.code);
+    await finish({ status: "api_error" });
+    return fromFailure(failureFromError(e, { task: "analysis", dev }));
+  }
+  const tokens = { input_tokens: response.inputTokens, output_tokens: response.outputTokens };
+
+  const body = toBody(kind, response.output, info.hypotheses);
+  if (!body) {
+    await finish({ status: "format_error", ...tokens });
+    return fromFailure(failure("format", { task: "analysis", dev, existing }));
+  }
+
+  // 원문 대조(기록용 통계). 화면도 그릴 때 같은 대조를 다시 한다.
+  const utterances = transcripts.flatMap((t) => t.utterances);
+  const evidence = evidenceOf(idsOf(body), utterances);
+  const dropped = evidence.checked.flatMap((c) => (c.status === "verified" ? [] : [{ id: c.id, reason: c.status }]));
+
+  const now = { interviews: interviewsMark(transcripts.map((t) => ({ label: t.label, total: t.utterances.length }))), hypotheses: hypothesesMark(info.hypotheses), results };
+  const failedSave = await saveResult(db, project, kind, body, sourceFor(kind, now));
+  if (failedSave) {
+    console.error("결과 저장 실패:", kind, failedSave);
+    await finish({ status: "save_error", ...tokens });
+    return fromFailure(failure("save", { task: "analysis", dev, existing }));
+  }
+  await finish({ status: "ok", ...tokens, id_total: evidence.checked.length, id_verified: evidence.verified.length, dropped });
+  revalidatePath(`/projects/${project}`, "layout");
+  return { ok: true };
+}
+
+// 사람이 고친 내용을 저장한다. 화면이 보낸 값에서 글자만 받는다: 발언 번호, 가설 문장, 항목 수는 저장된 것을 그대로 둔다(mergeEdit).
+export async function saveEdit(project: string, kind: Kind, sent: unknown): Promise<string | null> {
+  const failed = "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+  const db = await createClient();
+  if (!isProjectId(project) || !isKind(kind) || !(await signedIn(db))) return failed;
+  const stored = (await getResults(db, project))[kind];
+  if (!stored) return `${KIND_LABEL[kind]} 결과를 찾지 못했어요. 화면을 새로 고쳐 주세요.`;
+  if (!(await editResult(db, project, kind, mergeEdit(stored.body, sent)))) return failed;
+  revalidatePath(`/projects/${project}`, "layout");
+  return null;
+}

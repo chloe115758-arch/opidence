@@ -4,7 +4,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { EmptyCard, PageHead } from "@/components/Page";
 import { Bone } from "@/components/Skeletons";
-import { getInsights, getProject, getTranscripts } from "@/lib/data";
+import { getProject, getResults, getTranscripts } from "@/lib/data";
+import type { Bodies } from "@/lib/results";
 
 type Params = Promise<{ id: string }>;
 
@@ -36,7 +37,8 @@ async function Body({ params }: { params: Params }) {
   const { id } = await params;
   const project = await getProject(id);
   if (!project) notFound();
-  const [transcripts, insights] = await Promise.all([getTranscripts(id), getInsights(id)]);
+  const [transcripts, results] = await Promise.all([getTranscripts(id), getResults(id)]);
+  const insights = (results.insights?.body as Bodies["insights"] | undefined)?.items ?? [];
   const base = `/projects/${id}`;
   const filled = project.purpose || project.hypotheses.length > 0;
 

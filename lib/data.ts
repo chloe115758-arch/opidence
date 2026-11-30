@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { embedConfig } from "./ai/embed";
-import { getProject as readProject, getTranscript, lastAnalysisAt, listInsights, listProjects, listTranscripts, remainingAnalyses, remainingSearches, usedLabels, utterancesToEmbed } from "./store";
+import { getProject as readProject, getResults as readResults, getTranscript, loadForAnalysis, lastAnalysisAt, listInsights, listProjects, listTranscripts, remainingAnalyses, remainingSearches, usedLabels, utterancesToEmbed } from "./store";
 import { createClient } from "./supabase/server";
 
 // 화면이 읽는 데이터. 한 요청 안에서는 같은 값을 한 번만 읽는다(React cache). 같은 화면의 여러 구역이 함께 쓴다.
@@ -13,6 +13,9 @@ export const getProject = cache(async (project: string) => readProject(await db(
 export const getTranscripts = cache(async (project: string) => listTranscripts(await db(), project));
 export const getUsedLabels = cache(async () => usedLabels(await db()));
 export const getInsights = cache(async (project: string) => listInsights(await db(), project));
+export const getResults = cache(async (project: string) => readResults(await db(), project));
+// 프로젝트의 발언 전부. 결과의 발언 번호를 원문과 대조하고 인용 문장을 꺼낼 때 쓴다.
+export const getUtterances = cache(async (project: string) => (await loadForAnalysis(await db(), project)).transcripts.flatMap((t) => t.utterances));
 export const getLastAnalysisAt = cache(async (project: string) => lastAnalysisAt(await db(), project));
 export const getRemainingAnalyses = cache(async () => remainingAnalyses(await db()));
 export const getRemainingSearches = cache(async () => remainingSearches(await db()));

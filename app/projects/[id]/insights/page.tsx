@@ -1,130 +1,209 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense } from "react";
-import { Analyze } from "@/components/Analyze";
+import { Suspense, type ReactNode } from "react";
+import { EvidenceLine, Quotes } from "@/components/Evidence";
 import { EmptyCard, PageHead } from "@/components/Page";
-import { Quote } from "@/components/Quote";
+import { Pipeline } from "@/components/Pipeline";
+import { ResultBar } from "@/components/ResultBar";
 import { InsightListSkeleton } from "@/components/Skeletons";
-import { getInsights, getRemainingAnalyses, getTranscripts } from "@/lib/data";
-import { participantsOf } from "@/lib/evidence";
+import { Banner } from "@/components/ui";
+import { getState } from "@/lib/pipeline";
+import { VERDICT_LABEL, rankInsights, verdictOf, type Bodies } from "@/lib/results";
 
-// 인사이트: 주제별 묶음과 근거 인용(프로토타입의 인사이트 화면 모양).
-// 제목과 설명은 바로 그리고, 로그인 세션을 읽는 부분(머리줄 버튼, 묶음 목록)은 각각 Suspense 안에서 읽는다.
-type Params = Promise<{ id: string }>;
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> };
+const PILL = { agree: "p-agree", disagree: "p-disagree", unknown: "p-wait" } as const;
 
-export default function Insights({ params }: { params: Params }) {
+// 인사이트: 가장 많이 나온 답변(참가자 수 순 Top 3) / 전체 묶음 / 가설별 판정.
+// 제목은 바로 그리고, 로그인 세션과 주소(?tab=)를 읽는 부분은 Suspense 안에서 읽는다.
+export default function Insights({ params, searchParams }: Props) {
   return (
     <>
-      <PageHead title="인사이트" sub="인터뷰에서 나온 이야기를 주제별로 묶었어요. 한 줄을 누르면 근거 인용이 펼쳐져요.">
+      <PageHead title="인사이트" sub="인터뷰에서 가장 많이 나온 이야기예요. 한 줄을 누르면 근거 인용이 펼쳐져요.">
         <Suspense fallback={null}>
           <HeadActions params={params} />
         </Suspense>
       </PageHead>
       <Suspense fallback={<InsightListSkeleton />}>
-        <InsightList params={params} />
+        <Body params={params} searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-// 인사이트가 있을 때만 머리줄에 [다시 분석하기] [리포트에 담기]를 둔다. 없으면 빈 상태 카드 안에 [분석하기]가 있다.
-async function HeadActions({ params }: { params: Params }) {
+async function HeadActions({ params }: { params: Props["params"] }) {
   await connection();
   const { id } = await params;
-  const [insights, remaining] = await Promise.all([getInsights(id), getRemainingAnalyses()]);
-  if (insights.length === 0) return null;
+  const { results } = await getState(id);
+  if (!results.insights) return null;
   return (
-    <>
-      <Analyze project={id} remaining={remaining} hasInsights />
-      <Link href={`/projects/${id}/report`} className="btn self-start">
-        리포트에 담기
-      </Link>
-    </>
+    <Link href={`/projects/${id}/report`} className="btn">
+      리포트에 담기
+    </Link>
   );
 }
 
-async function InsightList({ params }: { params: Params }) {
+// 펼치는 한 줄: 줄 전체가 단추다(키보드: Tab으로 닿고 Enter·Space로 펼친다).
+function Fold({ open, summary, children }: { open?: boolean; summary: ReactNode; children: ReactNode }) {
+  return (
+    <details className="group flex flex-col" open={open}>
+      <summary className="row cursor-pointer list-none flex-wrap" style={{ justifyContent: "space-between" }}>
+        {summary}
+        <span className="link">
+          <span className="group-open:hidden">인용 보기 ▾</span>
+          <span className="hidden group-open:inline">접기 ▴</span>
+        </span>
+      </summary>
+      <div className="mt-3.5 flex flex-col gap-3.5">{children}</div>
+    </details>
+  );
+}
+
+async function Body({ params, searchParams }: Props) {
   await connection();
   const { id } = await params;
-  const [transcripts, insights, remaining] = await Promise.all([getTranscripts(id), getInsights(id), getRemainingAnalyses()]);
+  const base = `/projects/${id}`;
+  const { transcripts, results, utterances, hypotheses, status, steps, changed } = await getState(id);
 
   if (transcripts.length === 0)
     return (
-      <EmptyCard ill="group" title="아직 인사이트가 없어요" desc="인터뷰를 올리면 비슷한 발언을 주제별로 묶고 근거 인용을 붙여요.">
-        <Link href={`/projects/${id}/interviews`} className="btn">
+      <EmptyCard ill="group" title="아직 인사이트가 없어요" desc="인터뷰를 올리면 가장 많이 나온 이야기를 정리하고 근거 인용을 붙여요.">
+        <Link href={`${base}/interviews`} className="btn">
           인터뷰 올리기
         </Link>
       </EmptyCard>
     );
-  if (insights.length === 0)
-    return (
-      <EmptyCard
-        ill="group"
-        title="아직 인사이트가 없어요"
-        desc={`인터뷰 ${transcripts.length}건이 준비됐어요. 분석하면 비슷한 발언을 주제별로 묶고 근거 인용을 붙여요. 묶을 만한 주제가 없으면 분석해도 비어 있을 수 있어요.`}
-        extra={<Analyze project={id} remaining={remaining} hasInsights={false} />}
-      />
-    );
+  if (!results.insights)
+    return <EmptyCard ill="group" title="아직 인사이트가 없어요" desc={`인터뷰 ${transcripts.length}건이 준비됐어요.`} extra={<Pipeline project={id} steps={steps} changed={changed} center />} />;
+
+  const tab = ["all", "hyp"].includes((await searchParams).tab ?? "") ? (await searchParams).tab! : "top";
+  const insights = results.insights.body as Bodies["insights"];
+  const ranked = rankInsights(insights.items, utterances);
+  const tabs = [
+    ["top", "가장 많이 나온 답변"],
+    ["all", `전체 묶음 ${insights.items.length}`],
+    ["hyp", "가설별 판정"],
+  ];
+  const bar = { project: id, kind: "insights" as const, body: insights, edited: results.insights.edited, ...status("insights") };
 
   return (
     <>
-      {/* Top 3, 가설별 판정, 가설 밖의 발견은 5단계에서 만든다. 그때까지 칩만 보이고 누를 수 없다 */}
+      {/* 새 인터뷰가 있으면 알리기만 한다. 다시 정리는 눌러야 한다 */}
+      {changed && (
+        <section className="card">
+          <Pipeline project={id} steps={steps} changed={changed} />
+        </section>
+      )}
       <div className="tabs">
-        <button type="button" className="chip" disabled title="Top 3는 준비 중이에요">
-          Top 3
-        </button>
-        <button type="button" className="chip" aria-pressed="true">
-          전체 묶음 {insights.length}
-        </button>
-        <button type="button" className="chip" disabled title="가설별 판정은 준비 중이에요">
-          가설별 판정
-        </button>
+        {tabs.map(([key, label]) => (
+          <Link key={key} href={key === "top" ? `${base}/insights` : `${base}/insights?tab=${key}`} className="chip" aria-current={key === tab ? "page" : undefined}>
+            {label}
+          </Link>
+        ))}
+        {/* 가설 밖의 발견은 아직 만들지 않았다 */}
         <button type="button" className="chip" disabled title="가설 밖의 발견은 준비 중이에요">
           가설 밖의 발견
         </button>
       </div>
 
-      {insights.map((insight, i) => {
-        const verified = insight.evidence.filter((e) => e.status === "verified").length;
-        const who = participantsOf(insight.evidence);
-        return (
-          <section key={insight.id} className="card">
-            <div className="row">
-              <span className="rank" style={{ fontSize: 22 }} aria-hidden="true">
-                {i + 1}
-              </span>
-              <h2 className="grow m-0 font-bold" style={{ fontSize: 18, overflowWrap: "anywhere" }}>
-                {insight.title}
-              </h2>
-            </div>
-            {insight.summary && <p className="m-0 break-words text-fg-2">{insight.summary}</p>}
-            {/* 줄 전체가 펼치는 단추다(키보드: Tab으로 닿고 Enter·Space로 펼친다). 첫 묶음은 펼쳐 둔다 */}
-            <details className="group flex flex-col" open={i === 0}>
-              <summary className="row cursor-pointer list-none flex-wrap" style={{ justifyContent: "space-between" }}>
-                {verified > 0 ? (
-                  <span className="s13 muted">
-                    참가자 {who.length}명 ({who.join(", ")}) · 근거 {verified}개
-                  </span>
-                ) : (
-                  <span className="pill p-wait">근거 없음</span>
-                )}
-                <span className="link">
-                  <span className="group-open:hidden">인용 보기 ▾</span>
-                  <span className="hidden group-open:inline">접기 ▴</span>
+      {tab === "top" && (
+        <ResultBar {...bar} status={changed ? "fresh" : bar.status}>
+          {ranked.slice(0, 3).map(({ item, evidence }, i) => (
+            <section key={i} className="card">
+              <div className="row">
+                <span className="rank" style={{ fontSize: 22 }} aria-hidden="true">
+                  {i + 1}
                 </span>
-              </summary>
-              <div className="mt-3.5 flex flex-col gap-3.5">
-                {insight.evidence.length === 0 ? (
-                  <p className="m-0 text-fg-2">이 묶음에는 연결된 발언이 없어요.</p>
-                ) : (
-                  insight.evidence.map((e) => <Quote key={e.id} project={id} checked={e} />)
-                )}
+                <h2 className="grow m-0 font-bold" style={{ fontSize: 18, overflowWrap: "anywhere" }}>
+                  {item.title}
+                </h2>
               </div>
-            </details>
+              {item.summary && <p className="m-0 break-words text-fg-2">{item.summary}</p>}
+              <Fold open={i === 0} summary={<EvidenceLine evidence={evidence} />}>
+                {evidence.checked.length === 0 ? <p className="m-0 text-fg-2">이 묶음에는 연결된 발언이 없어요.</p> : <Quotes project={id} evidence={evidence} max={5} />}
+              </Fold>
+            </section>
+          ))}
+          <span className="small muted">참가자 수가 많은 순서예요. 인용은 원문 그대로이고, 제목과 요약은 AI가 만들고 작성자가 고칠 수 있어요.</span>
+        </ResultBar>
+      )}
+
+      {tab === "all" && (
+        <ResultBar {...bar} status={changed ? "fresh" : bar.status}>
+          <section className="card" style={{ gap: 0, padding: "8px 24px" }}>
+            <div className="list">
+              {ranked.map(({ item, evidence }, i) => (
+                <div key={i} style={{ padding: "12px 0" }}>
+                  <Fold
+                    summary={
+                      <>
+                        <span className="rank" style={{ fontSize: 14 }} aria-hidden="true">
+                          {i + 1}
+                        </span>
+                        <span className="grow break-words">{item.title}</span>
+                        <span className="small muted">{evidence.verified.length > 0 ? `참가자 ${evidence.participants.length}명` : "근거 없음"}</span>
+                      </>
+                    }
+                  >
+                    {item.summary && <p className="m-0 break-words text-fg-2">{item.summary}</p>}
+                    <Quotes project={id} evidence={evidence} />
+                  </Fold>
+                </div>
+              ))}
+            </div>
           </section>
-        );
-      })}
-      <span className="small muted">인용은 원문 그대로예요. 묶음 제목과 요약은 AI가 만들었어요.</span>
+        </ResultBar>
+      )}
+
+      {tab === "hyp" &&
+        (hypotheses.length === 0 ? (
+          <EmptyCard ill="logo" title="판정할 가설이 없어요" desc="가설은 인터뷰 전에 예상한 것이라 AI가 만들지 않아요. 홈에서 가설을 쓰면 가설마다 지지하는 말과 반대되는 말을 찾아 판정해 드려요.">
+            <Link href={`${base}/edit`} className="btn sec">
+              가설 쓰기
+            </Link>
+          </EmptyCard>
+        ) : !results.hypotheses ? (
+          <EmptyCard ill="logo" title="아직 가설을 판정하지 않았어요" desc={`가설 ${hypotheses.length}개가 준비됐어요.`} extra={<Pipeline project={id} steps={steps} changed={changed} center />} />
+        ) : (
+          <ResultBar project={id} kind="hypotheses" body={results.hypotheses.body} edited={results.hypotheses.edited} {...status("hypotheses")}>
+            {(results.hypotheses.body as Bodies["hypotheses"]).items.map((item, i) => {
+              const v = verdictOf(item, utterances);
+              return (
+                <section key={i} className="card">
+                  <div className="row" style={{ alignItems: "flex-start" }}>
+                    <span className={`pill ${PILL[v.verdict]}`}>{VERDICT_LABEL[v.verdict]}</span>
+                    <b className="grow break-words">{item.text}</b>
+                  </div>
+                  <span className="s13 muted">
+                    지지 근거 {v.support.verified.length}개 · 참가자 {v.support.participants.length}명 / 반대 근거 {v.counter.verified.length}개 · 참가자 {v.counter.participants.length}명
+                    {v.byHand && " · 직접 고친 판정이에요"}
+                  </span>
+                  {item.summary && <p className="m-0 break-words">{item.summary}</p>}
+                  {v.support.verified.length > 0 && (
+                    <Fold open={i === 0} summary={<b className="s13 muted">지지하는 말 {v.support.verified.length}개</b>}>
+                      <Quotes project={id} evidence={v.support} />
+                    </Fold>
+                  )}
+                  {/* 반대 근거는 항상 함께 보여 준다. 없으면 없다고 하지 않고 찾지 못했다고 한다(D-03) */}
+                  {v.counter.verified.length > 0 ? (
+                    <Fold open={i === 0} summary={<b className="s13 muted">반대되는 말 {v.counter.verified.length}개</b>}>
+                      <Quotes project={id} evidence={v.counter} />
+                    </Fold>
+                  ) : (
+                    <Banner info>
+                      <span className="s13">반대되는 말을 찾지 못했어요. 없다는 뜻이 아니라 찾지 못했다는 뜻이에요.</span>
+                    </Banner>
+                  )}
+                  {v.mixed.verified.length > 0 && (
+                    <Fold summary={<b className="s13 muted">섞인 말 {v.mixed.verified.length}개 (한 발언에 양쪽이 함께 있어요)</b>}>
+                      <Quotes project={id} evidence={v.mixed} />
+                    </Fold>
+                  )}
+                </section>
+              );
+            })}
+            <span className="small muted">판정은 원문과 대조한 근거의 참가자 수로 정해요. 지지와 반대를 합쳐 2명이 안 되거나 수가 같으면 근거 부족이에요. 반박된 가설도 발견이에요.</span>
+          </ResultBar>
+        ))}
     </>
   );
 }

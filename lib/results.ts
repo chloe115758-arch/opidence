@@ -1,0 +1,193 @@
+// v2의 결과(묶음·가설 판정·페르소나·기능·결론)를 다루는 규칙. AI 호출과 DB를 모르는 순수 함수라 화면·서버·테스트가 함께 쓴다.
+// 결과는 project_results 표에 종류(kind)마다 1행, body(JSON)로 담긴다. body에는 인용 문장이 없고 발언 번호만 있다.
+import { z } from "zod";
+import { splitStances } from "./cluster.ts";
+import { checkEvidence, participantsOf, type Checked } from "./evidence.ts";
+import type { Utterance } from "./types";
+
+// [정리 시작]이 실행하는 순서다. 가설 판정은 가설이 있을 때만 한다.
+export const KINDS = ["insights", "hypotheses", "persona_goal", "features", "conclusion"] as const;
+export type Kind = (typeof KINDS)[number];
+export const isKind = (v: unknown): v is Kind => KINDS.includes(v as Kind);
+export const KIND_LABEL: Record<Kind, string> = { insights: "인사이트", hypotheses: "가설 판정", persona_goal: "페르소나", features: "기능 도출", conclusion: "결론" };
+// 문장에 넣을 때 쓰는 "~을/를" 붙인 이름
+export const KIND_OBJECT: Record<Kind, string> = { insights: "인사이트를", hypotheses: "가설 판정을", persona_goal: "페르소나를", features: "기능 도출을", conclusion: "결론을" };
+// 프롬프트 파일(prompts/)과 쓰는 버전. 고칠 때는 파일에 새 버전을 더하고 여기 숫자를 바꾼다.
+export const PROMPT: Record<Kind, { file: string; version: string }> = {
+  insights: { file: "묶음.md", version: "v1" },
+  hypotheses: { file: "가설.md", version: "v1" },
+  persona_goal: { file: "페르소나.md", version: "v1" },
+  features: { file: "기능.md", version: "v1" },
+  conclusion: { file: "결론.md", version: "v1" },
+};
+
+export type Verdict = "agree" | "disagree" | "unknown";
+export const VERDICT_LABEL: Record<Verdict, string> = { agree: "일치", disagree: "불일치", unknown: "근거 부족" };
+export type InsightItem = { title: string; summary: string; ids: string[] };
+export type HypothesisItem = { text: string; summary: string; support: string[]; counter: string[]; mixed: string[]; verdict?: Verdict };
+export type PersonaItem = { name: string; summary: string; goals: string[]; pains: string[]; behaviors: string[]; ids: string[] };
+export type FeatureItem = { title: string; reason: string; ids: string[] };
+export type Bodies = {
+  insights: { items: InsightItem[] };
+  hypotheses: { items: HypothesisItem[] };
+  persona_goal: { items: PersonaItem[] };
+  features: { mvp: FeatureItem[]; nice: FeatureItem[] };
+  conclusion: { problem: string; insights: string[]; proposals: string[]; limits: string[]; ids: string[] };
+};
+
+// ───────────── AI에게 요구하는 응답 형식 (인용 문장을 담을 자리가 없다: 발언 번호만 받는다) ─────────────
+const idList = z.array(z.string());
+const strList = z.array(z.string());
+export const FORMAT = {
+  insights: z.object({ clusters: z.array(z.object({ title: z.string(), summary: z.string(), utterance_ids: idList })).max(8) }),
+  hypotheses: z.object({ results: z.array(z.object({ h: z.number().int(), summary: z.string(), support_ids: idList, counter_ids: idList, mixed_ids: idList })).max(3) }),
+  persona_goal: z.object({ personas: z.array(z.object({ name: z.string(), summary: z.string(), goals: strList, pains: strList, behaviors: strList, utterance_ids: idList })).max(3) }),
+  features: z.object({
+    mvp: z.array(z.object({ title: z.string(), reason: z.string(), utterance_ids: idList })).max(3),
+    nice: z.array(z.object({ title: z.string(), reason: z.string(), utterance_ids: idList })).max(5),
+  }),
+  conclusion: z.object({ problem: z.string(), insights: strList, proposals: strList, limits: strList, utterance_ids: idList }),
+} satisfies Record<Kind, z.ZodType>;
+
+// ───────────── 받은 응답을 저장할 모양으로 (틀리면 null: 고쳐 쓰지 않고 버린다. 길이만 잘라 맞춘다) ─────────────
+const txt = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length <= 100))].slice(0, 30) : []);
+const lines = (v: unknown, max = 6) => (Array.isArray(v) ? v.map((x) => txt(x, 300)).filter(Boolean).slice(0, max) : []);
+const feature = (f: { title: unknown; reason: unknown; utterance_ids: unknown }): FeatureItem => ({ title: txt(f.title, 200), reason: txt(f.reason, 500), ids: ids(f.utterance_ids) });
+
+// hypotheses: 프로젝트의 가설(순서대로). 가설 판정에서만 쓴다.
+export function toBody<K extends Kind>(kind: K, raw: unknown, hypotheses: string[] = []): Bodies[K] | null {
+  const parsed = FORMAT[kind].safeParse(raw);
+  if (!parsed.success) return null;
+  const d = parsed.data as never;
+  const done = (body: Bodies[Kind] | null) => body as Bodies[K] | null;
+  if (kind === "insights") {
+    const items = (d as z.infer<typeof FORMAT.insights>).clusters.map((c) => ({ title: txt(c.title, 200), summary: txt(c.summary, 500), ids: ids(c.utterance_ids) })).filter((c) => c.title);
+    return done({ items });
+  }
+  if (kind === "hypotheses") {
+    const results = (d as z.infer<typeof FORMAT.hypotheses>).results;
+    const numbers = results.map((r) => r.h).sort((a, b) => a - b);
+    if (results.length !== hypotheses.length || numbers.some((h, i) => h !== i + 1)) return null; // 가설마다 정확히 하나씩 와야 한다
+    return done({
+      items: hypotheses.map((text, i) => {
+        const r = results.find((x) => x.h === i + 1)!;
+        return { text, summary: txt(r.summary, 500), ...splitStances({ support: ids(r.support_ids), counter: ids(r.counter_ids), mixed: ids(r.mixed_ids) }) };
+      }),
+    });
+  }
+  if (kind === "persona_goal") {
+    const items = (d as z.infer<typeof FORMAT.persona_goal>).personas
+      .map((p) => ({ name: txt(p.name, 60), summary: txt(p.summary, 300), goals: lines(p.goals), pains: lines(p.pains), behaviors: lines(p.behaviors), ids: ids(p.utterance_ids) }))
+      .filter((p) => p.name);
+    return items.length ? done({ items }) : null;
+  }
+  if (kind === "features") {
+    const f = d as z.infer<typeof FORMAT.features>;
+    const mvp = f.mvp.map(feature).filter((x) => x.title);
+    return mvp.length ? done({ mvp, nice: f.nice.map(feature).filter((x) => x.title) }) : null;
+  }
+  const c = d as z.infer<typeof FORMAT.conclusion>;
+  const problem = txt(c.problem, 500);
+  return problem ? done({ problem, insights: lines(c.insights), proposals: lines(c.proposals), limits: lines(c.limits), ids: ids(c.utterance_ids) }) : null;
+}
+
+// body에 든 발언 번호 전부(기록의 근거 일치율에 쓴다).
+const ID_KEYS = new Set(["ids", "support", "counter", "mixed"]);
+export function idsOf(body: unknown, key = ""): string[] {
+  if (Array.isArray(body)) return ID_KEYS.has(key) ? body.filter((x): x is string => typeof x === "string") : body.flatMap((x) => idsOf(x, key));
+  if (body && typeof body === "object") return Object.entries(body).flatMap(([k, v]) => idsOf(v, k));
+  return [];
+}
+
+// ───────────── 근거: 번호를 원문과 대조한다(저장할 때와 화면에 그릴 때 모두) ─────────────
+export type Evidence = { checked: Checked[]; verified: Extract<Checked, { status: "verified" }>[]; participants: string[]; dropped: number };
+export function evidenceOf(idList: string[], utterances: Utterance[]): Evidence {
+  const checked = idList.map((id) => checkEvidence(id, utterances));
+  const verified = checked.filter((c): c is Extract<Checked, { status: "verified" }> => c.status === "verified");
+  return { checked, verified, participants: participantsOf(checked), dropped: checked.length - verified.length };
+}
+
+// 가장 많이 나온 답변: 근거로 인정된 참가자 수가 많은 순, 같으면 인정된 발언이 많은 순, 그래도 같으면 AI가 준 순서.
+export function rankInsights(items: InsightItem[], utterances: Utterance[]): { item: InsightItem; index: number; evidence: Evidence }[] {
+  return items
+    .map((item, index) => ({ item, index, evidence: evidenceOf(item.ids, utterances) }))
+    .sort((a, b) => b.evidence.participants.length - a.evidence.participants.length || b.evidence.verified.length - a.evidence.verified.length || a.index - b.index);
+}
+
+// 가설 판정: 사람이 고친 값이 있으면 그 값. 없으면 원문 대조를 통과한 근거의 참가자 수로 정한다(AI가 정하지 않는다).
+// 지지와 반대를 합쳐 2명 미만이거나 수가 같으면 근거 부족. 섞인 말은 어느 쪽에도 세지 않는다.
+export function verdictOf(item: HypothesisItem, utterances: Utterance[]): { verdict: Verdict; support: Evidence; counter: Evidence; mixed: Evidence; byHand: boolean } {
+  const [support, counter, mixed] = [item.support, item.counter, item.mixed].map((list) => evidenceOf(list, utterances));
+  const [s, c] = [support.participants.length, counter.participants.length];
+  const rule: Verdict = s + c < 2 || s === c ? "unknown" : s > c ? "agree" : "disagree";
+  return { verdict: item.verdict ?? rule, support, counter, mixed, byHand: item.verdict !== undefined };
+}
+
+// ───────────── 낡았는지(D-08, D-09): 만들 때 본 것(source)과 지금을 비교한다. 자동으로 다시 만들지 않고 표시만 한다 ─────────────
+export type Source = { interviews?: string; hypotheses?: string; deps?: Partial<Record<Kind, string>> };
+export type Stored = { body: unknown; edited: boolean; source: Source; updatedAt: string };
+export type Results = Partial<Record<Kind, Stored>>;
+// 앞 단계가 바뀌면(다시 만들거나 사람이 고치면) 뒤 단계가 낡는다. 인터뷰가 바뀌면 전부 낡는다.
+export const DEPS: Record<Kind, Kind[]> = { insights: [], hypotheses: [], persona_goal: ["insights"], features: ["insights", "persona_goal"], conclusion: ["insights", "hypotheses", "features"] };
+const USES_HYPOTHESES: Kind[] = ["hypotheses", "conclusion"];
+export type Now = { interviews: string; hypotheses: string; results: Results };
+
+export const interviewsMark = (list: { label: string; total: number }[]) => list.map((t) => `${t.label}:${t.total}`).join(",");
+export const hypothesesMark = (texts: string[]) => texts.join("\n");
+
+export function sourceFor(kind: Kind, now: Now): Source {
+  return {
+    interviews: now.interviews,
+    ...(USES_HYPOTHESES.includes(kind) ? { hypotheses: now.hypotheses } : {}),
+    deps: Object.fromEntries(DEPS[kind].map((k) => [k, now.results[k]?.updatedAt ?? ""])),
+  };
+}
+
+export type Status = "missing" | "fresh" | "stale";
+// reason: 왜 낡았는지. interviews(인터뷰가 바뀜), hypotheses(가설이 바뀜), upstream(앞 단계가 바뀜)
+export function statusOf(kind: Kind, now: Now): { status: Status; reason?: "interviews" | "hypotheses" | "upstream" } {
+  const stored = now.results[kind];
+  if (!stored) return { status: "missing" };
+  const want = sourceFor(kind, now);
+  if (stored.source.interviews !== want.interviews) return { status: "stale", reason: "interviews" };
+  if (want.hypotheses !== undefined && stored.source.hypotheses !== want.hypotheses) return { status: "stale", reason: "hypotheses" };
+  if (DEPS[kind].some((k) => (stored.source.deps?.[k] ?? "") !== (want.deps?.[k] ?? ""))) return { status: "stale", reason: "upstream" };
+  return { status: "fresh" };
+}
+
+// [정리 시작]이 돌 단계. 가설이 없으면 가설 판정을 건너뛴다. available은 지금 만들 수 있는 종류(아직 화면이 없는 단계는 뺀다).
+export const stepsFor = (hasHypotheses: boolean, available: readonly Kind[] = KINDS): Kind[] => KINDS.filter((k) => available.includes(k) && (k !== "hypotheses" || hasHypotheses));
+
+// ───────────── 사람이 고친 내용 받기: 글자만 받는다. 발언 번호와 가설 문장은 화면이 보낸 값을 쓰지 않는다 ─────────────
+const KEEP = new Set([...ID_KEYS, "text"]); // text는 프로젝트의 가설 문장이다(가설 고치기 화면에서만 바꾼다)
+const REQUIRED = new Set(["title", "name", "problem"]); // 비우면 원래 값을 둔다
+const VERDICTS: unknown[] = ["agree", "disagree", "unknown"];
+
+export function mergeEdit(stored: unknown, sent: unknown, key = ""): unknown {
+  if (KEEP.has(key)) return stored;
+  if (typeof stored === "string") {
+    const next = txt(sent, 500);
+    return typeof sent !== "string" || (!next && REQUIRED.has(key)) ? stored : next;
+  }
+  if (Array.isArray(stored)) {
+    // 글자 목록(목표, 불편…)은 줄을 더하거나 뺄 수 있다. 항목 목록(묶음, 페르소나…)은 개수와 순서를 바꿀 수 없다.
+    if (stored.every((x) => typeof x === "string")) return Array.isArray(sent) ? lines(sent, 8) : stored;
+    return stored.map((x, i) => mergeEdit(x, Array.isArray(sent) ? sent[i] : undefined, key));
+  }
+  if (stored && typeof stored === "object") {
+    const from = sent && typeof sent === "object" ? (sent as Record<string, unknown>) : {};
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(stored)) if (k !== "verdict") out[k] = mergeEdit(v, from[k], k);
+    // 가설 판정 값만 예외로 사람이 고를 수 있다. "auto"를 보내면 규칙으로 돌아간다.
+    if ("support" in stored) {
+      const verdict = "verdict" in from ? from.verdict : (stored as { verdict?: unknown }).verdict;
+      if (VERDICTS.includes(verdict)) out.verdict = verdict;
+    }
+    return out;
+  }
+  return stored;
+}
+
+// 지금 만들 수 있는 단계. 화면이 생기는 대로 더한다([정리 시작]은 이 안에서만 돈다).
+export const AVAILABLE: Kind[] = ["insights", "hypotheses"];

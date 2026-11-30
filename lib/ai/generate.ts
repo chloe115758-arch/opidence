@@ -1,0 +1,118 @@
+import "server-only";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { ChatOpenAI } from "@langchain/openai";
+import { formatTranscripts, promptVersion } from "@/lib/cluster";
+import { FORMAT, PROMPT, VERDICT_LABEL, rankInsights, verdictOf, type Bodies, type Kind, type Results } from "@/lib/results";
+import type { Transcript, Utterance } from "@/lib/types";
+import { mocking } from "./cluster";
+
+// 결과 하나(묶음·가설 판정·페르소나·기능·결론)를 만드는 AI 호출. 받은 것은 검사하지 않고 돌려준다: 형식 검사와 원문 대조는 부른 쪽에서 한다.
+// 키와 모델 이름은 lib/ai/cluster.ts의 aiConfig()가 환경 변수에서 읽는다.
+
+export async function loadPromptFor(kind: Kind) {
+  const { file, version } = PROMPT[kind];
+  const prompt = promptVersion(await fs.readFile(path.join(process.cwd(), "prompts", file), "utf8"), version);
+  if (!prompt) throw new Error(`prompts/${file}에서 프롬프트 버전(## ${version})과 코드 블록을 찾지 못했습니다.`);
+  return prompt;
+}
+
+export type Input = { purpose: string; hypotheses: string[]; transcripts: Transcript[]; results: Results };
+
+const tag = (name: string, body: string) => (body ? `\n\n<${name}>\n${body}\n</${name}>` : "");
+const body = <K extends Kind>(results: Results, kind: K) => results[kind]?.body as Bodies[K] | undefined;
+
+// 지시문 뒤에 붙이는 자료. 앞 단계의 결과는 사람이 고친 내용 그대로 보낸다(AI가 도출 → 사람이 확인·수정 → 다음 단계가 그것을 쓴다).
+export function buildInput(kind: Kind, { purpose, hypotheses, transcripts, results }: Input): string {
+  const utterances = transcripts.flatMap((t) => t.utterances);
+  const insights = rankInsights(body(results, "insights")?.items ?? [], utterances)
+    .map((r, i) => `${i + 1}. ${r.item.title} — ${r.item.summary} (참가자 ${r.evidence.participants.length}명)`)
+    .join("\n");
+  const personas = (body(results, "persona_goal")?.items ?? []).map((p) => `- ${p.name}: ${p.summary} / 목표: ${p.goals.join(", ")} / 불편: ${p.pains.join(", ")}`).join("\n");
+  const numbered = hypotheses.map((h, i) => `${i + 1}. ${h}`).join("\n");
+  const base = formatTranscripts(transcripts);
+  if (kind === "insights") return base;
+  if (kind === "hypotheses") return base + tag("가설", numbered);
+  if (kind === "persona_goal") return base + tag("인사이트", insights);
+  if (kind === "features") return base + tag("인사이트", insights) + tag("페르소나", personas);
+  const verdicts = (body(results, "hypotheses")?.items ?? []).map((h, i) => `${i + 1}. ${h.text} → ${VERDICT_LABEL[verdictOf(h, utterances).verdict]}. ${h.summary}`).join("\n");
+  const mvp = (body(results, "features")?.mvp ?? []).map((f, i) => `${i + 1}. ${f.title} — ${f.reason}`).join("\n");
+  return base + tag("리서치 목적", purpose) + tag("가설 판정", verdicts) + tag("인사이트", insights) + tag("페르소나", personas) + tag("MVP 추천 기능", mvp);
+}
+
+export async function generate(kind: Kind, config: { apiKey: string; model: string }, promptText: string, input: Input) {
+  if (mocking()) return { output: mock(kind, input) as unknown, inputTokens: null, outputTokens: null };
+  const llm = new ChatOpenAI({ apiKey: config.apiKey, model: config.model, timeout: 120_000, maxRetries: 1 });
+  const { raw, parsed } = await llm
+    .withStructuredOutput(FORMAT[kind], { name: kind, method: "jsonSchema", strict: true, includeRaw: true })
+    .invoke([
+      ["system", promptText],
+      ["human", buildInput(kind, input)],
+    ]);
+  const usage = "usage_metadata" in raw ? (raw.usage_metadata as { input_tokens?: number; output_tokens?: number } | undefined) : undefined;
+  return { output: (parsed ?? null) as unknown, inputTokens: usage?.input_tokens ?? null, outputTokens: usage?.output_tokens ?? null };
+}
+
+// MOCK_AI=1일 때의 가짜 응답. 화면 모양을 보려는 것이라 그럴듯한 글을 쓰되, 번호는 올라 있는 전사본에서 고르고
+// "근거 없음" 경로(없는 번호 Z-99, 진행자 번호)를 조금씩 섞는다. 글의 뜻은 전사본과 무관하다.
+function mock(kind: Kind, { hypotheses, transcripts }: Input) {
+  const all = transcripts.flatMap((t) => t.utterances);
+  const mod = all.find((u) => u.role === "moderator")?.id ?? "Z-98";
+  // 참가자마다 발언을 차례로 꺼낸다: pick(i, n)은 i번째 참가자부터 n명의 발언 하나씩
+  const people = transcripts.map((t) => t.utterances.filter((u: Utterance) => u.role === "participant").map((u) => u.id)).filter((l) => l.length);
+  const turn = new Map<number, number>();
+  const pick = (start: number, n: number) =>
+    Array.from({ length: Math.min(n, people.length) }, (_, k) => {
+      const p = (start + k) % people.length;
+      const i = turn.get(p) ?? 0;
+      turn.set(p, i + 1);
+      return people[p][i % people[p].length];
+    });
+  if (kind === "insights")
+    return {
+      clusters: [
+        { title: "(가짜) 한 참가자만 말한 이야기", summary: "가짜 응답이에요. 참가자 한 명의 발언만 담았어요.", utterance_ids: pick(0, 1) },
+        { title: "(가짜) 가장 많은 참가자가 말한 불편", summary: "가짜 응답이에요. 가장 많은 참가자의 발언을 담았어요.", utterance_ids: [...pick(0, 5), "Z-99"] },
+        { title: "(가짜) 여러 참가자가 바라는 것", summary: "가짜 응답이에요. 진행자 번호 하나가 섞여 있어요.", utterance_ids: [...pick(1, 3), mod] },
+        { title: "(가짜) 두 참가자가 겪은 일", summary: "가짜 응답이에요.", utterance_ids: pick(2, 2) },
+        { title: "(가짜) 근거가 하나도 없는 묶음", summary: "가짜 응답이에요. 번호가 모두 걸러져야 해요.", utterance_ids: ["Z-97", mod] },
+      ],
+    };
+  if (kind === "hypotheses")
+    return {
+      results: hypotheses.map((_, i) => ({
+        h: i + 1,
+        summary: `(가짜) ${i + 1}번 가설에 대해 참가자들이 한 말을 정리한 문장이에요.`,
+        // 1번은 지지가 많고(일치), 2번은 반대가 많고(불일치), 3번은 한 명뿐(근거 부족)
+        support_ids: i === 0 ? [...pick(0, 3), "Z-99"] : i === 1 ? pick(0, 1) : pick(0, 1),
+        counter_ids: i === 0 ? pick(3, 1) : i === 1 ? pick(1, 3) : [],
+        mixed_ids: i === 0 ? pick(4, 1) : [],
+      })),
+    };
+  if (kind === "persona_goal")
+    return {
+      personas: ["(가짜) 출퇴근 정시형", "(가짜) 가끔 타는 여가형"].map((name, i) => ({
+        name,
+        summary: "가짜 응답이에요. 이 사람이 가장 바라는 것을 한 문장으로 써요.",
+        goals: ["늦지 않게 도착하고 싶다", "끝났는지 바로 확인하고 싶다"],
+        pains: ["앱의 정보를 믿기 어렵다"],
+        behaviors: ["나가기 전에 앱을 확인한다", "끝난 뒤 앱을 다시 연다"],
+        utterance_ids: [...pick(i * 2, 3), ...(i === 0 ? [mod] : [])],
+      })),
+    };
+  if (kind === "features")
+    return {
+      mvp: ["(가짜) 완료 즉시 알림", "(가짜) 바로 쓸 수 있는 수 표시", "(가짜) 비교 가이드"].map((title, i) => ({ title, reason: "가짜 응답이에요. 어떤 문제를 어떻게 줄이는지 써요.", utterance_ids: pick(i, 3 - i) })),
+      nice: [
+        { title: "(가짜) 근거가 약한 기능", reason: "가짜 응답이에요. 한 명만 말했어요.", utterance_ids: pick(0, 1) },
+        { title: "(가짜) 근거가 없는 기능", reason: "가짜 응답이에요. 번호가 걸러져야 해요.", utterance_ids: ["Z-96"] },
+      ],
+    };
+  return {
+    problem: "(가짜) 누가, 어떤 상황에서, 무엇 때문에 어려움을 겪는지 쓰는 문제 정의 문장이에요.",
+    insights: ["(가짜) 첫 번째 핵심 인사이트", "(가짜) 두 번째 핵심 인사이트", "(가짜) 세 번째 핵심 인사이트"],
+    proposals: ["(가짜) 첫 번째 제안", "(가짜) 두 번째 제안"],
+    limits: ["(가짜) 참가자 수가 적어요", "(가짜) 한 명만 말한 내용은 근거가 약해요"],
+    utterance_ids: [...pick(0, 3), "Z-95"],
+  };
+}
