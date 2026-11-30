@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { DeleteProject, RenameProject } from "@/components/DeleteProject";
 import { EmptyCard, PageHead } from "@/components/Page";
 import { Bone } from "@/components/Skeletons";
 import { getProjects } from "@/lib/data";
@@ -45,8 +46,8 @@ async function ProjectList() {
   return (
     <ul className="pgrid m-0 list-none p-0">
       {list.map((p) => (
-        <li key={p.id} className="min-w-0">
-          <Link href={`/projects/${p.id}`} className="pcard h-full">
+        <li key={p.id} className="relative min-w-0">
+          <Link href={`/projects/${p.id}`} className="pcard h-full" style={{ paddingRight: 96 }}>
             <b className="break-words" style={{ fontSize: 16 }}>
               {p.name}
             </b>
@@ -55,6 +56,9 @@ async function ProjectList() {
               인터뷰 {p.interviews}건 · 가설 {p.hypotheses}개
             </span>
           </Link>
+          {/* 카드 전체가 링크라 이름 고치기·삭제 단추는 링크 밖에 둔다 */}
+          <RenameProject id={p.id} name={p.name} />
+          <DeleteProject id={p.id} name={p.name} />
         </li>
       ))}
     </ul>

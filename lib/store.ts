@@ -282,6 +282,20 @@ export async function updateProject(db: SupabaseClient, id: string, p: ProjectIn
   return hypError ? failed : null;
 }
 
+// 프로젝트 이름만 바꾼다(목적과 가설은 건드리지 않는다). 바뀐 행이 없으면 false.
+export async function renameProject(db: SupabaseClient, id: string, name: string): Promise<boolean> {
+  const { data, error } = await db.from("projects").update({ name }).eq("id", id).select("id");
+  if (error) console.error("프로젝트 이름 수정 실패:", error.code, error.message);
+  return !error && data.length === 1;
+}
+
+// 프로젝트 하나를 지운다. 지워진 행이 없으면(남의 프로젝트, 없는 id) false.
+export async function deleteProject(db: SupabaseClient, id: string): Promise<boolean> {
+  const { data, error } = await db.from("projects").delete().eq("id", id).select("id");
+  if (error) console.error("프로젝트 삭제 실패:", error.code, error.message);
+  return !error && data.length === 1;
+}
+
 // 성공하면 새 프로젝트의 id, 실패하면 사용자에게 보여 줄 문구(message). 가설 저장이 실패하면 방금 만든 프로젝트를 지워 반쯤 만들어진 프로젝트가 남지 않게 한다.
 export async function createProject(db: SupabaseClient, p: ProjectInput): Promise<{ id: string } | { message: string }> {
   const failed = { message: "프로젝트를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요." };

@@ -145,7 +145,13 @@ function mock(kind: Kind, { hypotheses, transcripts }: Input) {
     };
   if (kind === "persona_jtbd")
     return {
-      jobs: ["(가짜) 시간에 쫓길 때", "(가짜) 처음 써 볼 때"].map((situation, i) => ({ situation, story: "(가짜) ~할 때, 나는 ~하고 싶다. 그래서 ~할 수 있다.", utterance_ids: [...pick(i, 2), ...(i === 1 ? ["Z-94"] : [])] })),
+      jobs: ["(가짜) 시간에 쫓길 때", "(가짜) 처음 써 볼 때"].map((situation, i) => ({
+        situation,
+        story: "(가짜) ~할 때, 나는 ~하고 싶다. 그래서 ~할 수 있다.",
+        utterance_ids: [...pick(i, 2), ...(i === 1 ? ["Z-94"] : [])],
+        // 마지막 컷은 근거가 없다(화면에 "근거 없음"으로 보여야 한다)
+        cuts: ([["hurry", "phone", "missing", "done"], ["confused", "search", "blocked", "relax"]] as const)[i].map((scene, k) => ({ text: `(가짜) ${k + 1}번째 컷에서 일어나는 일을 한 문장으로 써요.`, scene, utterance_ids: k === 3 ? [] : pick(i + k, 1) })),
+      })),
     };
   return {
     problem: "(가짜) 누가, 어떤 상황에서, 무엇 때문에 어려움을 겪는지 쓰는 문제 정의 문장이에요.",

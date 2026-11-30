@@ -19,7 +19,7 @@ const day = (iso: string) => {
 };
 
 // 프로젝트 홈(대시보드). design-handoff.md의 "Figma에서 직접 고친 것" 순서:
-// 머리줄(제목, 목적, 리포트 내보내기) → 진행 현황 → 가설 판정 | 가장 많이 나온 답변 → 결론 | 페르소나 | MVP 추천 기능.
+// 머리줄(제목, 목적, 리포트 내보내기) → 진행 현황 → 가설 판정 | 인사이트(전체, 많은 순) → 결론 | 페르소나 | MVP 추천 기능.
 // 제목이 프로젝트 이름이라 화면 전체가 로그인 세션을 읽은 뒤에 그려진다.
 export default function Home({ params }: { params: Params }) {
   return (
@@ -63,11 +63,10 @@ async function Body({ params }: { params: Params }) {
   const { info: project, transcripts, results, utterances, status, steps, changed } = await getState(id);
   if (!project) notFound();
   const base = `/projects/${id}`;
-  const filled = project.purpose || project.hypotheses.length > 0;
   const head = (
     <PageHead title={project.name} sub={project.purpose ? `리서치 목적 · ${project.purpose}` : "리서치 목적과 가설은 나중에 정해도 돼요."}>
       <Link href={`${base}/edit`} className="btn sec">
-        목적·가설 {filled ? "고치기" : "쓰기"}
+        프로젝트 정보 수정
       </Link>
       {results.insights && (
         <Link href={`${base}/report`} className="btn sec">
@@ -128,7 +127,7 @@ async function Body({ params }: { params: Params }) {
   ];
   const redo = progress.some((p) => p.redo) || (!!results.hypotheses && status("hypotheses").status === "stale");
   const hypReason = results.hypotheses && status("hypotheses").reason === "hypotheses";
-  const top = rankInsights(insights?.items ?? [], utterances).slice(0, 3);
+  const top = rankInsights(insights?.items ?? [], utterances); // 전체를 참가자 수가 많은 순으로, 한 줄씩
 
   return (
     <>
@@ -200,7 +199,7 @@ async function Body({ params }: { params: Params }) {
 
         <section className="card">
           <div className="card-h">
-            <h2>가장 많이 나온 답변</h2>
+            <h2>인사이트</h2>
             <Link href={`${base}/insights`} className="link">
               전체 보기
             </Link>

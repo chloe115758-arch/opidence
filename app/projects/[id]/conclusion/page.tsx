@@ -37,10 +37,18 @@ async function ToReport({ params }: { params: Params }) {
   ) : null;
 }
 
-const Bullets = ({ title, items }: { title: string; items: string[] }) => (
+// 카드 오른쪽 위의 바로가기: 이 카드의 바탕이 된 메뉴로 간다.
+const Go = ({ href, label }: { href: string; label: string }) => (
+  <Link href={href} className="link tap flex-none underline">
+    {label} 바로가기
+  </Link>
+);
+
+const Bullets = ({ title, items, go }: { title: string; items: string[]; go: { href: string; label: string } }) => (
   <section className="card">
     <div className="card-h">
       <h2>{title}</h2>
+      <Go {...go} />
     </div>
     <div className="flex flex-col gap-2">
       {items.length === 0 && <span className="s13 muted">없어요.</span>}
@@ -62,15 +70,23 @@ async function Body({ params }: { params: Params }) {
   const stored = state.results.conclusion!;
   const c = stored.body as Bodies["conclusion"];
   const evidence = evidenceOf(c.ids, state.utterances);
+  const base = `/projects/${id}`;
+  const insights = { href: `${base}/insights`, label: "인사이트" };
 
   return (
     <ResultBar project={id} kind="conclusion" body={stored.body} edited={stored.edited} hasPrevious={stored.hasPrevious} {...state.status("conclusion")}>
       <section className="card">
         <div className="card-h">
           <h2>문제 정의</h2>
+          <Go {...insights} />
         </div>
+        {/* 문장마다 한 줄: 둘째 문장("그 결과 …")이 새 줄에서 시작한다 */}
         <p className="m-0 break-words" style={{ fontSize: 17, fontWeight: 500 }}>
-          {c.problem}
+          {c.problem.split(/(?<=[.?!])\s+/).map((line, i) => (
+            <span key={i} className="block">
+              {line}
+            </span>
+          ))}
         </p>
         <details className="group flex flex-col">
           <summary className="row cursor-pointer list-none flex-wrap">
@@ -85,7 +101,7 @@ async function Body({ params }: { params: Params }) {
           </div>
         </details>
       </section>
-      <Bullets title="핵심 인사이트" items={c.insights} />
+      <Bullets title="핵심 인사이트" items={c.insights} go={insights} />
       {/* 장점 테마에서 온 한 줄. 문제 정의와 제안은 불편·니즈를 주재료로 쓴다 */}
       {c.strength && (
         <section className="card">
@@ -93,13 +109,14 @@ async function Body({ params }: { params: Params }) {
             <h2>
               지켜야 할 강점 <span className="pill p-ok">장점</span>
             </h2>
+            <Go {...insights} />
           </div>
           <p className="m-0 break-words">{c.strength}</p>
         </section>
       )}
       <div className="grid gap-6 min-[961px]:grid-cols-2">
-        <Bullets title="제안" items={c.proposals} />
-        <Bullets title="한계" items={c.limits} />
+        <Bullets title="제안" items={c.proposals} go={{ href: `${base}/features`, label: "아이디어·컨셉" }} />
+        <Bullets title="한계" items={c.limits} go={{ href: `${base}/interviews`, label: "인터뷰" }} />
       </div>
       <span className="small muted">요약과 제안은 AI가 도출하고 작성자가 검토했어요. 인용은 원문 그대로예요.</span>
     </ResultBar>

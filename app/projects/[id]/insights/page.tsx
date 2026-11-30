@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { Board, type BoardColumn } from "@/components/Board";
 import { ThemeMemo } from "@/components/Ideas";
+import { CodeRename, InfoModal } from "@/components/Info";
 import { InsightTabs, TabPanel } from "@/components/InsightTabs";
 import { EvidenceLine, Quotes } from "@/components/Evidence";
 import { EmptyCard, PageHead } from "@/components/Page";
@@ -160,7 +161,7 @@ async function Body({ params, searchParams }: Props) {
               {item.summary && <p className="m-0 break-words text-fg-2">{item.summary}</p>}
               <Chips theme={index} />
               <Memo title={item.title} where="top" />
-              <Fold open={i === 0} summary={<EvidenceLine evidence={evidence} />}>
+              <Fold summary={<EvidenceLine evidence={evidence} />}>
                 {evidence.checked.length === 0 ? <p className="m-0 text-fg-2">이 묶음에는 연결된 발언이 없어요.</p> : <Quotes project={id} evidence={evidence} max={5} />}
               </Fold>
             </section>
@@ -247,12 +248,24 @@ async function Body({ params, searchParams }: Props) {
             {reviewNote}
             <section className="card" style={{ gap: 0, padding: "8px 24px" }}>
               <div className="card-h" style={{ padding: "16px 0" }}>
-                <h2>코드 {codes.length}개</h2>
+                <h2>
+                  코드 {codes.length}개
+                  <InfoModal label="코드북 읽는 법 보기" title="코드북 읽는 법">
+                    <p className="m-0">
+                      <b>굵은 글씨</b>는 코드예요. 참가자의 발언에 AI가 붙인 짧은 이름표예요.
+                    </p>
+                    <p className="m-0">
+                      <span className="pill p-done">칩</span>은 그 코드가 속한 테마예요. 비슷한 코드를 모아 테마 하나를 만들어요. 아직 테마에 묶이지 않은 코드는 “테마 없음”으로 보여요.
+                    </p>
+                    <p className="m-0">“참가자 n명”은 그 코드에 해당하는 말을 한 참가자 수예요. 코드 이름은 줄 끝의 [수정]으로 하나씩 고칠 수 있어요.</p>
+                  </InfoModal>
+                </h2>
                 <span className="small muted">발언에 붙인 짧은 이름표예요. 말한 참가자가 많은 순서예요.</span>
               </div>
               <div className="list">
                 {codebook(insights, utterances).map(({ code, index, theme, evidence }) => (
-                  <div key={index} style={{ padding: "12px 0" }}>
+                  <div key={index} className="flex items-start gap-3" style={{ padding: "12px 0" }}>
+                    <div className="min-w-0 flex-1">
                     <Fold
                       summary={
                         <>
@@ -268,6 +281,8 @@ async function Body({ params, searchParams }: Props) {
                     >
                       <Quotes project={id} evidence={evidence} />
                     </Fold>
+                    </div>
+                    <CodeRename project={id} index={index} name={code.name} />
                   </div>
                 ))}
               </div>
@@ -364,18 +379,18 @@ async function Body({ params, searchParams }: Props) {
                   </span>
                   {item.summary && <p className="m-0 break-words">{item.summary}</p>}
                   {v.support.verified.length > 0 && (
-                    <Fold open={i === 0} summary={<b className="s13 muted">지지하는 말 {v.support.verified.length}개</b>}>
+                    <Fold summary={<b className="s13 muted">지지하는 말 {v.support.verified.length}개</b>}>
                       <Quotes project={id} evidence={v.support} />
                     </Fold>
                   )}
                   {/* 반대 근거는 항상 함께 보여 준다. 없으면 없다고 하지 않고 찾지 못했다고 한다(D-03) */}
                   {v.counter.verified.length > 0 ? (
-                    <Fold open={i === 0} summary={<b className="s13 muted">반대되는 말 {v.counter.verified.length}개</b>}>
+                    <Fold summary={<b className="s13 muted">반대되는 말 {v.counter.verified.length}개</b>}>
                       <Quotes project={id} evidence={v.counter} />
                     </Fold>
                   ) : (
                     <Banner info>
-                      <span className="s13">반대되는 말을 찾지 못했어요. 없다는 뜻이 아니라 찾지 못했다는 뜻이에요.</span>
+                      <span className="s13">관련된 반대 의견을 확인하지 못했어요.</span>
                     </Banner>
                   )}
                   {v.mixed.verified.length > 0 && (

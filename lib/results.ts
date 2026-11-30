@@ -21,6 +21,12 @@ export const KIND_OBJECT: Record<Kind, string> = {
   persona_behavior: "행동 아키타입을", persona_jtbd: "JTBD를",
 };
 // 프롬프트 파일(prompts/)과 쓰는 버전. 고칠 때는 파일에 새 버전을 더하고 여기 숫자를 바꾼다.
+// JTBD 스토리보드: 잡 하나에 4컷. 컷의 순서는 고정이고, 그림은 AI가 그리지 않고 아래 장면 이름 중 하나를 고른다(그림은 components/scenes.ts).
+export const CUT_LABELS = ["상황", "하고 싶은 일", "지금 걸리는 것", "바라는 결과"] as const;
+export const SCENES = ["hurry", "phone", "search", "wait", "confused", "blocked", "missing", "pay", "move", "talk", "done", "relax", "compare", "record"] as const;
+export type Scene = (typeof SCENES)[number];
+export type Cut = { text: string; scene: Scene; ids: string[] };
+
 export const PROMPT: Record<Kind, { file: string; version: string }> = {
   insights: { file: "묶음.md", version: "v3.2" },
   hypotheses: { file: "가설.md", version: "v1" },
@@ -28,7 +34,7 @@ export const PROMPT: Record<Kind, { file: string; version: string }> = {
   features: { file: "아이디어.md", version: "v1" }, // 아이디어·컨셉 단계. 컨셉은 prompts/컨셉.md를 따로 읽는다(lib/ai/ideate.ts)
   conclusion: { file: "결론.md", version: "v3" },
   persona_behavior: { file: "페르소나-행동.md", version: "v2" },
-  persona_jtbd: { file: "페르소나-JTBD.md", version: "v1" },
+  persona_jtbd: { file: "페르소나-JTBD.md", version: "v2" },
 };
 
 export type Verdict = "agree" | "disagree" | "unknown";
@@ -39,6 +45,7 @@ export type ThemeType = "pain" | "need" | "strength";
 export const THEME_TYPES: ThemeType[] = ["pain", "need", "strength"];
 export const THEME_LABEL: Record<ThemeType, string> = { pain: "불편", need: "니즈", strength: "장점" };
 export type InsightItem = { title: string; summary: string; ids: string[]; type?: ThemeType };
+export type JtbdItem = InsightItem & { cuts?: Cut[] }; // cuts가 없으면 스토리보드가 생기기 전에 만든 결과다
 // 코드(Thematic Analysis의 코드): 발언에 붙인 짧은 이름표. theme은 속한 테마의 순번(items의 인덱스), 어느 테마에도 없으면 -1.
 export type CodeItem = { name: string; ids: string[]; theme: number };
 export type HypothesisItem = { text: string; summary: string; support: string[]; counter: string[]; mixed: string[]; verdict?: Verdict };
@@ -54,7 +61,7 @@ export type Bodies = {
   features: { mvp: FeatureItem[]; nice: FeatureItem[] };
   conclusion: { problem: string; insights: string[]; proposals: string[]; limits: string[]; ids: string[]; strength?: string }; // strength: 지켜야 할 강점 한 줄(장점 테마가 없으면 빈 글)
   persona_behavior: { items: BehaviorItem[] };
-  persona_jtbd: { items: InsightItem[] }; // title: 상황, summary: 잡 스토리 한 문장
+  persona_jtbd: { items: JtbdItem[] }; // title: 상황, summary: 잡 스토리 한 문장, cuts: 스토리보드 4컷
 };
 
 // ───────────── AI에게 요구하는 응답 형식 (인용 문장을 담을 자리가 없다: 발언 번호만 받는다) ─────────────
@@ -76,7 +83,9 @@ export const FORMAT = {
   persona_behavior: z.object({
     archetypes: z.array(z.object({ name: z.string(), summary: z.string(), behaviors: strList, needs: strList, goals: strList, pains: strList, utterance_ids: idList })).max(4),
   }),
-  persona_jtbd: z.object({ jobs: z.array(z.object({ situation: z.string(), story: z.string(), utterance_ids: idList })).max(4) }),
+  persona_jtbd: z.object({
+    jobs: z.array(z.object({ situation: z.string(), story: z.string(), utterance_ids: idList, cuts: z.array(z.object({ text: z.string(), scene: z.enum(SCENES), utterance_ids: idList })) })).max(4),
+  }),
 } satisfies Record<Kind, z.ZodType>;
 
 // ───────────── 받은 응답을 저장할 모양으로 (틀리면 null: 고쳐 쓰지 않고 버린다. 길이만 잘라 맞춘다) ─────────────
@@ -139,7 +148,14 @@ export function toBody<K extends Kind>(kind: K, raw: unknown, hypotheses: string
     return items.length ? done({ items }) : null;
   }
   if (kind === "persona_jtbd") {
-    const items = (d as z.infer<typeof FORMAT.persona_jtbd>).jobs.map((j) => ({ title: txt(j.situation, 200), summary: txt(j.story, 500), ids: ids(j.utterance_ids) })).filter((j) => j.title && j.summary);
+    // 스토리보드는 정확히 4컷(상황 → 하고 싶은 일 → 지금 걸리는 것 → 바라는 결과)이고 글이 모두 있어야 받는다. 아니면 그 잡은 4컷 없이 문장만 남긴다.
+    const items = (d as z.infer<typeof FORMAT.persona_jtbd>).jobs
+      .map((j) => {
+        const cuts = j.cuts.map((c) => ({ text: txt(c.text, 200), scene: c.scene, ids: ids(c.utterance_ids) }));
+        const item: JtbdItem = { title: txt(j.situation, 200), summary: txt(j.story, 500), ids: ids(j.utterance_ids) };
+        return cuts.length === CUT_LABELS.length && cuts.every((c) => c.text) ? { ...item, cuts } : item;
+      })
+      .filter((j) => j.title && j.summary);
     return items.length ? done({ items }) : null;
   }
   const c = d as z.infer<typeof FORMAT.conclusion>;
@@ -252,7 +268,7 @@ export function outsideHypotheses(items: InsightItem[], hypotheses: HypothesisIt
 
 // ───────────── 사람이 고친 내용 받기: 글자만 받는다. 발언 번호와 가설 문장은 화면이 보낸 값을 쓰지 않는다 ─────────────
 // 글로 고칠 수 없는 것: 발언 번호, 그리고 아이디어·컨셉에서 정해진 값으로만 바꾸는 것(범위·태그·바탕 테마·해석). 이것들은 전용 변경(lib/ideas.ts의 applyPatch)으로만 바뀐다.
-const KEEP = new Set([...ID_KEYS, "scope", "tag", "theme", "themes", "know", "votes"]);
+const KEEP = new Set([...ID_KEYS, "scope", "tag", "theme", "themes", "know", "votes", "scene"]);
 const REQUIRED = new Set(["title", "name", "problem", "text", "hmw", "opportunity"]); // 비우면 원래 값을 둔다
 const VERDICTS: unknown[] = ["agree", "disagree", "unknown"];
 

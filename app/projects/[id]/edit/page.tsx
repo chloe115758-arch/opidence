@@ -11,7 +11,7 @@ type Params = Promise<{ id: string }>;
 export default function EditProject({ params }: { params: Params }) {
   return (
     <>
-      <PageHead title="목적·가설 고치기" sub="프로젝트 이름, 리서치 목적, 가설을 고칠 수 있어요." />
+      <PageHead title="프로젝트 정보 수정" sub="프로젝트 이름, 리서치 목적, 가설을 고칠 수 있어요." />
       <Suspense fallback={<section className="card" role="status" aria-busy="true" style={{ minHeight: 320 }}><span className="sr-only">불러오는 중…</span></section>}>
         <Form params={params} />
       </Suspense>

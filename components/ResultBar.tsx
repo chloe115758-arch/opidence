@@ -15,7 +15,7 @@ const LABEL: Record<string, string> = {
   problem: "문제 정의", insights: "핵심 인사이트", proposals: "제안", limits: "한계", mvp: "MVP 추천 기능", nice: "하면 좋은 기능", items: "",
 };
 // 사람이 글로 고치지 않는 것. 정해진 값(범위, 태그, 투표, 고르기)은 전용 단추로 고치고, 번호와 소속은 고칠 수 없다.
-const HIDDEN = new Set(["ids", "support", "counter", "mixed", "verdict", "scope", "tag", "votes", "pick", "mine", "area", "themes", "theme", "know", "draft", "stars", "opportunity", "mvp", "nice"]);
+const HIDDEN = new Set(["ids", "support", "counter", "mixed", "verdict", "scope", "tag", "votes", "pick", "mine", "area", "themes", "theme", "know", "draft", "stars", "opportunity", "mvp", "nice", "scene"]);
 const STALE: Record<string, string> = {
   interviews: "인터뷰가 바뀌었어요.",
   hypotheses: "가설이 바뀌었어요.",

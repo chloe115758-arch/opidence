@@ -112,7 +112,7 @@ async function Body({ params, searchParams }: Props) {
                   </div>
                   <details className="group flex flex-col">
                     <summary className="link cursor-pointer list-none">
-                      <span className="group-open:hidden">어떤 아이디어에서 나왔나 보기 ▾</span>
+                      <span className="group-open:hidden">아이디어 근거 확인하기 ▾</span>
                       <span className="hidden group-open:inline">접기 ▴</span>
                     </summary>
                     <div className="mt-3 flex flex-col gap-3">

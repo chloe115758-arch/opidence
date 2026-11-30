@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { Suspense, useTransition, type ReactNode } from "react";
 import { startOver } from "@/app/actions";
+import { ILL } from "./illust";
 import { JobChip } from "./Jobs";
 
 // 메뉴 8개(design-handoff.md). 주소는 /projects/[id] 아래다. 빈 문자열은 프로젝트 홈.
@@ -60,7 +61,10 @@ export function Sidebar({ name }: { name: ReactNode }) {
   return (
     <aside className="side">
       <div className="brand">
-        <b>Opidence</b>
+        <b>
+          <i aria-hidden="true" dangerouslySetInnerHTML={{ __html: ILL.logo }} />
+          Opidence
+        </b>
         {name}
       </div>
       {/* 정리 중이면 "정리 중 · 3/5 페르소나"를 보여 준다. 좁은 화면의 위쪽 메뉴에서도 보인다 */}
