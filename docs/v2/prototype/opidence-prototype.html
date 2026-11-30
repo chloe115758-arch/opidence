@@ -8,21 +8,24 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+/* Opidence v2 디자인 기준 CSS. 2026-11-30 Figma 파일과 대조해 색·판정·메뉴를 Figma에 맞췄다.
+   원래:  프로토타입(opidence-prototype.html)의 스타일을 그대로 옮긴 것이다.
+   색·글꼴·간격·모양은 이 파일의 값을 기준으로 한다. */
 :root{
   --bg:#F7F8FA;--surface:#FFFFFF;--ink:#16181D;--sub:#5B616B;--line:#E3E5E8;
-  --acc:#3366FF;--acc-bg:#EBF0FF;--on-acc:#FFFFFF;--warn:#B86B0D;--warn-bg:#FFF5E6;
-  --ok:#1A8059;--ok-bg:#E6F5EE;--dim:rgba(0,0,0,.45);--player:#16181D;
+  --acc:#3366FF;--acc-bg:#EBF0FF;--on-acc:#FFFFFF;--warn:#B86B0D;--warn-bg:#FFF5E5;
+  --ok:#1A8059;--ok-bg:#E5F5ED;--danger:#F03F3F;--danger-bg:rgba(255,0,0,.19);--dim:rgba(0,0,0,.45);--player:#16181D;
   color-scheme:light;
   box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0F1115;--surface:#171A1F;--ink:#F2F4F7;--sub:#A3A9B3;--line:#2A2F37;
   --acc:#6B8FFF;--acc-bg:#1B2540;--on-acc:#FFFFFF;--warn:#E3A04A;--warn-bg:#2B2214;
-  --ok:#4CC38A;--ok-bg:#12291F;--dim:rgba(0,0,0,.6);--player:#0A0C10;color-scheme:dark;}}
+  --ok:#4CC38A;--ok-bg:#12291F;--danger:#FF6B6B;--danger-bg:rgba(255,90,90,.2);--dim:rgba(0,0,0,.6);--player:#0A0C10;color-scheme:dark;}}
 :root[data-theme="dark"]{
   --bg:#0F1115;--surface:#171A1F;--ink:#F2F4F7;--sub:#A3A9B3;--line:#2A2F37;
   --acc:#6B8FFF;--acc-bg:#1B2540;--on-acc:#FFFFFF;--warn:#E3A04A;--warn-bg:#2B2214;
-  --ok:#4CC38A;--ok-bg:#12291F;--dim:rgba(0,0,0,.6);--player:#0A0C10;color-scheme:dark;}
+  --ok:#4CC38A;--ok-bg:#12291F;--danger:#FF6B6B;--danger-bg:rgba(255,90,90,.2);--dim:rgba(0,0,0,.6);--player:#0A0C10;color-scheme:dark;}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Pretendard","Noto Sans KR",system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
@@ -35,7 +38,7 @@ button{cursor:pointer}
 .brand b{display:block;font-size:18px}
 .brand span{font-size:13px;color:var(--sub);font-weight:500}
 .nav{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;border:0;background:none;text-align:left;font-weight:500;color:var(--sub);width:100%}
-.nav i{width:6px;height:6px;border-radius:50%;background:var(--line);flex:none}
+.nav i{display:none} /* Figma: 메뉴 점 없음. 아이콘을 넣기로 하면 이 자리에 16px 아이콘 */
 .nav[aria-current="page"]{background:var(--acc-bg);color:var(--acc);font-weight:600}
 .nav[aria-current="page"] i{background:var(--acc)}
 .nav:hover:not([aria-current="page"]){background:var(--bg)}
@@ -63,6 +66,8 @@ main{padding:40px;min-width:0}
 .badge{display:inline-flex;align-items:center;font-size:12px;font-weight:500;padding:2px 8px;border-radius:6px;white-space:nowrap}
 .b-ai{background:var(--acc-bg);color:var(--acc)}.b-ed{background:var(--ok-bg);color:var(--ok)}.b-no{border:1px dashed var(--sub);color:var(--sub)}
 .pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;border:1px solid transparent}
+/* Figma 판정: 일치 / 불일치 */
+.p-agree{background:var(--acc-bg);color:var(--acc)}.p-disagree{background:var(--danger-bg);color:var(--danger)}
 .p-support{background:var(--acc-bg);color:var(--acc)}.p-refute{background:var(--surface);border-color:var(--ink);color:var(--ink)}
 .p-done{background:var(--acc-bg);color:var(--acc)}.p-redo{background:var(--warn-bg);color:var(--warn)}.p-doing{border-color:var(--acc);color:var(--acc)}
 .p-wait{border:1px dashed var(--line);color:var(--sub)}.p-ok{background:var(--ok-bg);color:var(--ok)}.p-warn{background:var(--warn-bg);color:var(--warn)}
@@ -134,6 +139,17 @@ main{padding:40px;min-width:0}
 @keyframes sp{to{transform:rotate(360deg)}}
 pre.report{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:20px;margin:0;font-family:inherit;font-size:13px;overflow-wrap:anywhere;max-height:560px;overflow:auto}
 .persona-scale{display:flex;gap:4px}.persona-scale i{width:10px;height:10px;border-radius:50%;background:var(--line)}.persona-scale i.on{background:var(--acc)}
+.app.bare{grid-template-columns:minmax(0,1fr)}.app.bare .side{display:none}
+.app.bare .wrap{margin:0 auto;width:100%}
+.narrow{width:100%;display:flex;flex-direction:column;gap:24px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:24px}
+.login{min-height:calc(100vh - 80px);justify-content:center}.login .card{padding:72px 40px}
+.field textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--surface);font-weight:500;resize:vertical}
+.field textarea:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 1px var(--acc)}
+.field .hint{font-size:12px;color:var(--sub);margin-top:4px}
+.pcard{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:20px 24px;text-align:left;display:flex;flex-direction:column;gap:6px;width:100%}
+.pcard:hover{border-color:var(--acc)}
+.side-foot{margin-top:auto;display:flex;flex-direction:column;gap:4px}.side-foot .proto{margin-top:8px}
 @media (max-width:960px){
   .app{grid-template-columns:1fr}
   .side{position:sticky;top:0;height:auto;flex-direction:row;overflow-x:auto;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top,0px));border-right:0;border-bottom:1px solid var(--line);z-index:10;gap:4px;align-items:center}
@@ -151,14 +167,18 @@ pre.report{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:
 <body>
 <div class="app">
   <aside class="side" aria-label="메뉴">
-    <div class="brand"><b>Opidence</b><span>따릉이 앱 인터뷰</span></div>
+    <div class="brand"><b>Opidence</b><span id="pname">따릉이 앱 인터뷰</span></div>
     <nav id="nav" style="display:contents"></nav>
+    <div class="side-foot">
+    <button class="nav" data-go="projects"><i></i>프로젝트 목록</button>
+    <button class="nav" data-go="settings"><i></i>설정</button>
     <div class="proto">
       <p>프로토타입 상태</p>
       <div class="seg">
         <button class="chip" data-mode="sample">샘플 데이터</button>
         <button class="chip" data-mode="empty">새 프로젝트</button>
       </div>
+    </div>
     </div>
   </aside>
   <main><div class="wrap" id="view"></div></main>
@@ -205,9 +225,9 @@ const TOP3=[
  {t:'이용권과 가입 절차가 복잡해 시작이 어렵다',who:'참가자 3명 (B, C, D) · 근거 4개',b:'ai',q:['B-04','D-04','C-04']}
 ];
 const HYP=[
- ['지지됨','support','이용자는 반납이 끝났는지 바로 확인하지 못해 불안해할 것이다','지지 근거 7개 · 참가자 5명'],
- ['반박됨','refute','이용자는 반납 동작 자체를 어렵다고 느낄 것이다','반대 근거 3개 · 참가자 3명'],
- ['반박됨','refute','이용자는 앱의 대여소 정보를 믿고 이용할 것이다','반대 근거 6개 · 참가자 4명']
+ ['일치','agree','이용자는 반납이 끝났는지 바로 확인하지 못해 불안해할 것이다','지지 근거 7개 · 참가자 5명'],
+ ['불일치','disagree','이용자는 반납 동작 자체를 어렵다고 느낄 것이다','반대 근거 3개 · 참가자 3명'],
+ ['불일치','disagree','이용자는 앱의 대여소 정보를 믿고 이용할 것이다','반대 근거 6개 · 참가자 4명']
 ];
 
 /* ---------- 상태 ---------- */
@@ -220,7 +240,8 @@ const S={
  nice:[['고장 신고를 대여 전에 바로 하기','참가자 2명'],['야간 앞 라이트 상태 표시','참가자 1명 · 근거가 약해요'],['대여소 헬멧 대여 안내','참가자 1명 · 근거가 약해요'],['어두운 곳에서도 읽히는 QR','참가자 1명 · 근거가 약해요']],
  edited:{'c-problem':true},editText:{},busy:{},results:null,uploadTab:'text',
  audio:{step:0,file:null,consent:false,progress:0,roles:['진행자','참가자 A','참가자 B','merge'],rows:null},
- search:{q:'',res:null},highlight:null
+ search:{q:'',res:null},highlight:null,
+ project:store.get('opi-project',{name:'새 리서치 프로젝트',purpose:'',hyps:[]}),form:null
 };
 function hasData(){return S.mode==='sample'}
 
@@ -239,7 +260,8 @@ function secHead(title,key,acts){const b=S.edited[key]?'ed':'ai';return `<div cl
 /* ---------- 화면 ---------- */
 const V={};
 V.home=()=>{
- if(!hasData()) return head('새 리서치 프로젝트','리서치 목적과 가설은 나중에 정해도 돼요.','<button class="btn sec" data-toast="목적·가설 입력 화면은 다음 단계예요">목적·가설 쓰기</button>')+
+ if(!hasData()) return head(esc(S.project.name),S.project.purpose?'리서치 목적 · '+esc(S.project.purpose):'리서치 목적과 가설은 나중에 정해도 돼요.','<button class="btn sec" data-go="edit">목적·가설 '+(S.project.purpose||S.project.hyps.length?'고치기':'쓰기')+'</button>')+
+  (S.project.hyps.length?`<section class="card"><div class="card-h"><h2>가설</h2><span class="small muted">인터뷰를 분석하면 가설마다 지지·반대 근거를 찾아 드려요.</span></div><div class="list">${S.project.hyps.map((h,i)=>`<div class="row" style="padding:10px 0"><span class="rank" style="font-size:14px">${i+1}</span><span class="grow" style="font-weight:500">${esc(h)}</span></div>`).join('')}</div></section>`:'')+
   emptyCard('logo','첫 인터뷰를 올려 시작해 보세요','인터뷰 전사본이나 녹음을 올리면 정리, 인사이트, 페르소나, 결론까지 차례로 만들어 드려요.','<button class="btn" data-go="interviews">인터뷰 올리기</button><button class="btn sec" data-mode="sample">샘플 인터뷰로 둘러보기</button>');
  const n=S.interviews.length;
  const st=[['인터뷰','완료','done',n+'건'],['인사이트','완료','done','11월 26일'],['페르소나',S.personaStale?'다시 만들기 필요':'완료',S.personaStale?'redo':'done',S.personaStale?'가설 수정 뒤':'방금'],['기능 도출','진행 중','doing','MVP 2/3'],['결론','대기','wait','—']];
@@ -256,6 +278,24 @@ V.home=()=>{
   <section class="card"><div class="card-h"><h2>페르소나</h2><button class="link" data-go="personas">열기</button></div><div><b>출퇴근 정시형</b><div class="s13 muted">늦지 않게 도착하고 반납을 확실히 끝내고 싶다</div></div><div><b>가끔 타는 여가형</b><div class="s13 muted">복잡한 절차 없이 바로 시작하고 싶다</div></div>${S.personaStale?'<span class="pill p-redo" style="align-self:flex-start">다시 만들기 필요</span>':''}</section>
   <section class="card"><div class="card-h"><h2>MVP 기능 3개</h2><button class="link" data-go="features">열기</button></div>${S.mvp.map((m,i)=>`<div class="row"><span class="rank" style="font-size:14px">${i+1}</span><span class="grow" style="font-weight:500">${esc(m[0])}</span></div>`).join('')}</section></div>`;
 };
+V.login=()=>`<div class="narrow login"><section class="card empty">${ILL.logo}<h3>Opidence</h3><p>인터뷰를 정리하고, 모든 결과에 원문 근거를 붙여 드려요.</p><div class="acts" style="justify-content:center"><button class="btn" data-go="projects">Google로 계속하기</button></div><span class="small muted">로그인하면 프로젝트와 인터뷰가 내 계정에 저장돼요.</span></section></div>`;
+V.projects=()=>`<div class="narrow">`+head('프로젝트','리서치 하나에 프로젝트 하나를 만들어요.','<button class="btn sec" data-go="settings">설정</button><button class="btn" data-go="new">새 프로젝트</button>')+
+ `<div class="pgrid"><button class="pcard" data-mode="sample" data-then="home"><b style="font-size:16px">따릉이 앱 이용 경험 인터뷰</b><span class="muted s13">대여·반납 과정의 불편을 찾아 개선 방향을 정한다</span><span class="small muted">인터뷰 8건 · 가설 3개 · 11월 26일에 분석</span></button>`+
+ (store.get('opi-project',null)?`<button class="pcard" data-mode="empty" data-then="home"><b style="font-size:16px">${esc(S.project.name)}</b><span class="muted s13">${S.project.purpose?esc(S.project.purpose):'리서치 목적을 아직 쓰지 않았어요'}</span><span class="small muted">인터뷰 0건 · 가설 ${S.project.hyps.length}개</span></button>`:'')+`</div></div>`;
+V.new=r=>{const edit=r==='edit';if(!S.form)S.form=edit?{name:S.project.name,purpose:S.project.purpose,hyps:S.project.hyps.length?[...S.project.hyps]:['']}:{name:'',purpose:'',hyps:['']};const f=S.form;
+ return `<div class="narrow">`+head(edit?'목적·가설 고치기':'새 프로젝트',edit?'가설을 고치면 가설 판정을 다시 만들어야 해요.':'이름만 정하면 시작할 수 있어요. 목적과 가설은 나중에 써도 돼요.')+
+ `<form id="projForm" class="card" data-edit-form="${edit?1:''}"><div class="field"><label for="pf-name">프로젝트 이름</label><input id="pf-name" value="${esc(f.name)}" maxlength="60" placeholder="예: 따릉이 앱 이용 경험 인터뷰" required></div>
+ <div class="field"><label for="pf-purpose">리서치 목적 (선택)</label><input id="pf-purpose" value="${esc(f.purpose)}" maxlength="120" placeholder="예: 대여·반납 과정의 불편을 찾아 개선 방향을 정한다"><div class="hint">이 리서치로 무엇을 알고 싶은지 한 줄로 써 주세요.</div></div>
+ <div class="field"><label>가설 (선택, 3개까지)</label><div style="display:flex;flex-direction:column;gap:8px">${f.hyps.map((h,i)=>`<div class="row"><input data-hyp="${i}" value="${esc(h)}" maxlength="200" aria-label="가설 ${i+1}" placeholder="예: 이용자는 반납이 끝났는지 바로 확인하지 못해 불안해할 것이다">${f.hyps.length>1?`<button type="button" class="link" data-delhyp="${i}">지우기</button>`:''}</div>`).join('')}</div>
+ <div class="hint">인터뷰 전에 예상한 것을 써 두면, 가설마다 지지하는 말과 반대되는 말을 함께 찾아 드려요. 가설 없이 시작하면 많이 나온 이야기 순서로 정리해요.</div>${f.hyps.length<3?'<button type="button" class="link" data-addhyp>+ 가설 추가</button>':''}</div>
+ <div class="acts" style="justify-content:flex-end"><button type="button" class="btn sec" data-cancelform="${edit?'home':'projects'}">취소</button><button class="btn">${edit?'저장':'프로젝트 만들기'}</button></div></form></div>`};
+V.edit=V.new;
+V.settings=()=>`<div class="narrow">`+head('설정','','<button class="btn sec" data-go="projects">프로젝트 목록</button>')+
+ `<section class="card"><div class="card-h"><h2>계정</h2></div><div class="row"><span class="grow">Google 계정 · you@example.com</span><button class="btn sec sm" data-go="login">로그아웃</button></div></section>
+ <section class="card"><div class="card-h"><h2>데이터 관리</h2></div><div class="row"><span class="grow"><b>프로젝트 삭제</b><div class="s13 muted">프로젝트의 인터뷰와 결과가 모두 지워지고 되돌릴 수 없어요.</div></span><button class="btn sec sm" data-toast="삭제 확인 창은 1단계에서 만들어요">삭제</button></div>
+ <div class="row"><span class="grow"><b>계정 삭제</b><div class="s13 muted">모든 프로젝트와 계정 정보가 지워져요.</div></span><button class="btn sec sm" data-toast="계정 삭제는 1단계에서 정해요">삭제</button></div></section></div>`;
+function readForm(){const f=S.form;if(!f||!$('#pf-name'))return;f.name=$('#pf-name').value;f.purpose=$('#pf-purpose').value;f.hyps=[...document.querySelectorAll('[data-hyp]')].map(i=>i.value)}
+const BARE=new Set(['login','projects','new','edit','settings']);
 function bar([l,n]){return `<div class="row" style="gap:10px"><span class="blab">${l}</span><span class="bar"><i style="width:${n/8*100}%"></i></span><b class="small">${n}명</b></div>`}
 function blankCount(){return S.interviews.reduce((a,x)=>a+['age','job','freq'].filter(k=>!x.meta[k]).length,0)}
 
@@ -458,6 +498,8 @@ function render(){
  if(r.startsWith('interview-'))html=V.interview(r.slice(10));else html=(V[r]||V.home)(r);
  if(!hasData()&&r==='interviews'&&S.interviews.length){html=V.interviews()}
  $('#view').innerHTML=html;
+ document.querySelector('.app').classList.toggle('bare',BARE.has(r));$('#pname').textContent=hasData()?'따릉이 앱 인터뷰':S.project.name;
+ if(r!=='new'&&r!=='edit')S.form=null;
  const navKey=r.startsWith('interview')||r==='record'?'interviews':r;
  $('#nav').innerHTML=NAV.map(([k,l])=>`<button class="nav" data-go="${k}" ${k===navKey?'aria-current="page"':''}><i></i>${l}</button>`).join('');
  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===S.mode));
@@ -474,7 +516,10 @@ document.addEventListener('click',e=>{
  const d=t.dataset;
  if(t.classList.contains('overlay')&&e.target!==t)return;
  if(d.close!==undefined){closeGuide();return}
- if(d.mode){setMode(d.mode);return}
+ if(d.mode){setMode(d.mode);if(d.then)go(d.then);return}
+ if(d.addhyp!==undefined){readForm();S.form.hyps.push('');render();return}
+ if(d.delhyp!==undefined){readForm();S.form.hyps.splice(+d.delhyp,1);render();return}
+ if(d.cancelform){S.form=null;go(d.cancelform);return}
  if(d.hl){S.highlight=d.hl}
  if(d.open!==undefined&&d.go===undefined){S.open=S.open===+d.open?-1:+d.open;render();return}
  if(d.go){if(d.open!==undefined){S.open=+d.open;S.tab='top'}if(d.tab)S.tab=d.tab;go(d.go);return}
@@ -522,6 +567,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('submit',e=>{
  e.preventDefault();
+ if(e.target.id==='projForm'){readForm();const f=S.form,edit=!!e.target.dataset.editForm;S.project={name:f.name.trim()||'새 리서치 프로젝트',purpose:f.purpose.trim(),hyps:f.hyps.map(h=>h.trim()).filter(Boolean)};store.set('opi-project',S.project);S.form=null;if(!edit)setMode('empty');go('home');toast(edit?'저장했어요':'프로젝트를 만들었어요');return}
  if(e.target.id==='askForm'){S.search.q=$('#askIn').value;doAsk()}
  if(e.target.id==='niceForm'){const v=$('#niceIn').value.trim();if(v){S.nice.push([v,'직접 추가']);render();toast('추가했어요')}}
 });
