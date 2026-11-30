@@ -5,14 +5,14 @@
     .paper { fill: #FFFFFF; }
     .paper-line { stroke: #FFFFFF; }
     .hole { fill: #C9CDD2; }
-    .dot { fill: #0066FF; }
+    .dot { fill: #3366FF; }
     @media (prefers-color-scheme: dark) {
       .line { stroke: #F2F4F7; }
       .ink { fill: #F2F4F7; }
       .paper { fill: #16181D; }
       .paper-line { stroke: #16181D; }
       .hole { fill: #3A3F47; }
-      .dot { fill: #3385FF; }
+      .dot { fill: #6B8FFF; }
     }
   </style>
   <!-- 파비콘: 같은 그림을 절반 크기로, 선과 눈은 굵게 -->

@@ -2,7 +2,7 @@
 
 import { Button, SectionMessage, TextButton, TextField } from "@montage-ui/core";
 import { useEffect, useState, useTransition } from "react";
-import { analyze } from "@/app/insights/actions";
+import { analyze } from "@/app/(project)/insights/actions";
 import { networkFailure } from "@/lib/network-failure";
 
 // 이 초를 넘으면 "조금 더 걸리고 있어요"로 바꾼다.

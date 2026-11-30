@@ -2,7 +2,7 @@
 
 import { Button, ContentBadge, FallbackView, FallbackViewContent, FallbackViewText, SectionMessage, TextField } from "@montage-ui/core";
 import { useEffect, useState, useTransition } from "react";
-import { ask, type AskResult } from "@/app/ask/actions";
+import { ask, type AskResult } from "@/app/(project)/ask/actions";
 import { CiteLink } from "@/components/CiteLink";
 import { EXAMPLES } from "@/components/examples";
 import { Quote } from "@/components/Quote";

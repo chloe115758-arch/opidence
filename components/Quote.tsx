@@ -34,7 +34,7 @@ export function Quote({ checked, n }: { checked: Checked; n?: number }) {
       className="block min-w-0 scroll-mt-6 rounded-xl border border-line bg-surface px-4 py-3 shadow-card transition-colors hover:border-accent-line target:border-accent target:bg-accent-soft target:ring-2 target:ring-accent"
     >
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-3">
-        {n && <span className="rounded-md bg-accent px-1.5 py-0.5 font-semibold text-white">{n}</span>}
+        {n && <span className="rounded-md bg-accent px-1.5 py-0.5 font-semibold text-on-accent">{n}</span>}
         <span className="font-semibold text-fg-2">참가자 {u.label}</span>
         <span className="font-mono">{u.id}</span>
         <span>{u.seq}번째 발언</span>

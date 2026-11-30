@@ -6,8 +6,6 @@ import { LogoMark } from "@/components/Logo";
 import { Bone } from "@/components/Skeletons";
 import { getProjects } from "@/lib/data";
 
-const newLink = "tap inline-flex items-center rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90";
-
 // 제목과 버튼은 바로 그리고, 로그인 세션을 읽는 목록만 Suspense 안에서 읽는다(app/page.tsx와 같은 방식).
 export default function Projects() {
   return (
@@ -19,7 +17,7 @@ export default function Projects() {
           </Typography>
           <p className="mt-2 text-fg-2">리서치 하나에 프로젝트 하나를 만들어요.</p>
         </div>
-        <Link href="/projects/new" className={newLink}>
+        <Link href="/projects/new" className="btn">
           새 프로젝트
         </Link>
       </div>
@@ -49,7 +47,7 @@ async function ProjectList() {
             <FallbackViewText title="아직 프로젝트가 없어요" description="프로젝트를 만들고 인터뷰를 올리면 주제별로 묶고 원문 근거를 붙여 드려요." />
           </FallbackViewContent>
           <div className="mt-4 flex justify-center">
-            <Link href="/projects/new" className={newLink}>
+            <Link href="/projects/new" className="btn">
               첫 프로젝트 만들기
             </Link>
           </div>
