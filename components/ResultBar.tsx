@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { restorePrevious, runStep, saveEdit } from "@/app/projects/[id]/actions";
 import { networkFailure } from "@/lib/network-failure";
-import { KIND_OBJECT, VERDICT_LABEL, type Kind, type Status } from "@/lib/results";
+import { KIND_OBJECT, THEME_LABEL, VERDICT_LABEL, type Kind, type Status } from "@/lib/results";
 import { Banner, Button, toast } from "./ui";
 
 // 모든 AI 결과의 공통 틀: [다시 만들기] [수정], 낡음 표시, 그 자리에서 고치기([저장] [취소]).
@@ -11,7 +11,7 @@ import { Banner, Button, toast } from "./ui";
 // 고칠 수 있는 것은 글자뿐이다(서버도 글자만 받는다). 발언 번호와 인용은 고칠 수 없다. 가설 판정 값만 예외다.
 
 const LABEL: Record<string, string> = {
-  label: "항목", title: "제목", summary: "요약", name: "이름", goals: "목표", pains: "불편", behaviors: "행동", reason: "이유",
+  label: "항목", type: "종류", strength: "지켜야 할 강점", title: "제목", summary: "요약", name: "이름", goals: "목표", pains: "불편", behaviors: "행동", reason: "이유",
   problem: "문제 정의", insights: "핵심 인사이트", proposals: "제안", limits: "한계", mvp: "MVP 추천 기능", nice: "하면 좋은 기능", items: "",
 };
 const HIDDEN = new Set(["ids", "support", "counter", "mixed", "text", "verdict"]);
@@ -19,7 +19,7 @@ const STALE: Record<string, string> = {
   interviews: "인터뷰가 바뀌었어요.",
   hypotheses: "가설이 바뀌었어요.",
   upstream: "앞 단계의 결과가 바뀌었어요.",
-  old: "코드 단계가 생기기 전에 만든 결과예요. 다시 만들면 발언마다 코드를 붙이고 테마로 모아요.",
+  old: "코드와 테마 종류가 생기기 전에 만든 결과예요. 다시 만들면 발언마다 코드를 붙여 테마로 모으고, 테마마다 불편·니즈·장점을 붙여요.",
 };
 
 type Json = string | number | Json[] | { [key: string]: Json };
@@ -29,6 +29,20 @@ const isList = (v: Json): v is string[] => Array.isArray(v) && v.every((x) => ty
 function Fields({ value, path, onChange, disabled, labels }: { value: Json; path: string; onChange: (next: Json) => void; disabled: boolean; labels: Record<string, string> }) {
   const LABEL = labels;
   if (typeof value === "number") return null; // 숫자(행동 변수의 정도)는 고치지 않는다
+  // 테마 종류는 글자를 쓰지 않고 정해진 세 값에서 고른다(서버도 세 값만 받는다).
+  if (typeof value === "string" && path.endsWith(".type"))
+    return (
+      <div className="field">
+        <label htmlFor={path}>{LABEL.type ?? "종류"}</label>
+        <select id={path} className="w-full rounded-lg border border-line bg-surface font-medium" style={{ padding: "8px 12px" }} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+          {Object.entries(THEME_LABEL).map(([v, label]) => (
+            <option key={v} value={v}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
   if (typeof value === "string" || isList(value)) {
     const key = path.split(".").pop()!;
     const list = isList(value);

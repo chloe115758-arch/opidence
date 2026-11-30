@@ -22,11 +22,11 @@ export const KIND_OBJECT: Record<Kind, string> = {
 };
 // 프롬프트 파일(prompts/)과 쓰는 버전. 고칠 때는 파일에 새 버전을 더하고 여기 숫자를 바꾼다.
 export const PROMPT: Record<Kind, { file: string; version: string }> = {
-  insights: { file: "묶음.md", version: "v3.1" },
+  insights: { file: "묶음.md", version: "v3.2" },
   hypotheses: { file: "가설.md", version: "v1" },
   persona_goal: { file: "페르소나.md", version: "v1" },
-  features: { file: "기능.md", version: "v1" },
-  conclusion: { file: "결론.md", version: "v1" },
+  features: { file: "기능.md", version: "v2" },
+  conclusion: { file: "결론.md", version: "v2" },
   persona_behavior: { file: "페르소나-행동.md", version: "v1" },
   persona_jtbd: { file: "페르소나-JTBD.md", version: "v1" },
 };
@@ -34,7 +34,11 @@ export const PROMPT: Record<Kind, { file: string; version: string }> = {
 export type Verdict = "agree" | "disagree" | "unknown";
 export const VERDICT_LABEL: Record<Verdict, string> = { agree: "일치", disagree: "불일치", unknown: "근거 부족" };
 // 테마(예전 이름: 묶음). title은 테마 이름, summary는 테마 정의(포함·제외 기준), ids는 속한 코드들의 발언 번호를 합친 것.
-export type InsightItem = { title: string; summary: string; ids: string[] };
+// type은 테마의 종류(불편·니즈·장점). AI가 정하고 사람이 고칠 수 있다. 종류가 생기기 전에 만든 결과에는 없다.
+export type ThemeType = "pain" | "need" | "strength";
+export const THEME_TYPES: ThemeType[] = ["pain", "need", "strength"];
+export const THEME_LABEL: Record<ThemeType, string> = { pain: "불편", need: "니즈", strength: "장점" };
+export type InsightItem = { title: string; summary: string; ids: string[]; type?: ThemeType };
 // 코드(Thematic Analysis의 코드): 발언에 붙인 짧은 이름표. theme은 속한 테마의 순번(items의 인덱스), 어느 테마에도 없으면 -1.
 export type CodeItem = { name: string; ids: string[]; theme: number };
 export type HypothesisItem = { text: string; summary: string; support: string[]; counter: string[]; mixed: string[]; verdict?: Verdict };
@@ -47,7 +51,7 @@ export type Bodies = {
   hypotheses: { items: HypothesisItem[] };
   persona_goal: { items: PersonaItem[] };
   features: { mvp: FeatureItem[]; nice: FeatureItem[] };
-  conclusion: { problem: string; insights: string[]; proposals: string[]; limits: string[]; ids: string[] };
+  conclusion: { problem: string; insights: string[]; proposals: string[]; limits: string[]; ids: string[]; strength?: string }; // strength: 지켜야 할 강점 한 줄(장점 테마가 없으면 빈 글)
   persona_behavior: { items: BehaviorItem[] };
   persona_jtbd: { items: InsightItem[] }; // title: 상황, summary: 잡 스토리 한 문장
 };
@@ -59,7 +63,7 @@ export const FORMAT = {
   // 코드 → 테마 순서로 받는다. 코드에는 번호(c)를 붙이게 하고, 테마는 그 번호로 코드를 가리킨다.
   insights: z.object({
     codes: z.array(z.object({ c: z.number().int(), name: z.string(), utterance_ids: idList })).max(60),
-    themes: z.array(z.object({ title: z.string(), definition: z.string(), code_numbers: z.array(z.number().int()) })).max(8),
+    themes: z.array(z.object({ title: z.string(), type: z.enum(["pain", "need", "strength"]), definition: z.string(), code_numbers: z.array(z.number().int()) })).max(8),
   }),
   hypotheses: z.object({ results: z.array(z.object({ h: z.number().int(), summary: z.string(), support_ids: idList, counter_ids: idList, mixed_ids: idList })).max(3) }),
   persona_goal: z.object({ personas: z.array(z.object({ name: z.string(), summary: z.string(), goals: strList, pains: strList, behaviors: strList, utterance_ids: idList })).max(3) }),
@@ -67,7 +71,7 @@ export const FORMAT = {
     mvp: z.array(z.object({ title: z.string(), reason: z.string(), utterance_ids: idList })).max(3),
     nice: z.array(z.object({ title: z.string(), reason: z.string(), utterance_ids: idList })).max(5),
   }),
-  conclusion: z.object({ problem: z.string(), insights: strList, proposals: strList, limits: strList, utterance_ids: idList }),
+  conclusion: z.object({ problem: z.string(), insights: strList, proposals: strList, strength: z.string(), limits: strList, utterance_ids: idList }),
   persona_behavior: z.object({
     personas: z.array(z.object({ name: z.string(), summary: z.string(), scales: z.array(z.object({ label: z.string(), level: z.number().int() })), behaviors: strList, utterance_ids: idList })).max(3),
   }),
@@ -101,7 +105,7 @@ export function toBody<K extends Kind>(kind: K, raw: unknown, hypotheses: string
       const mine = [...new Set(t.code_numbers)].map((n) => byNumber.get(n)).filter((c): c is CodeItem => !!c && c.theme === -1);
       if (!title || mine.length === 0) continue;
       for (const c of mine) c.theme = items.length;
-      items.push({ title, summary: txt(t.definition, 500), ids: [...new Set(mine.flatMap((c) => c.ids))].slice(0, 80) });
+      items.push({ title, summary: txt(t.definition, 500), ids: [...new Set(mine.flatMap((c) => c.ids))].slice(0, 80), type: t.type });
     }
     return items.length ? done({ items, codes: [...byNumber.values()] }) : null;
   }
@@ -145,7 +149,7 @@ export function toBody<K extends Kind>(kind: K, raw: unknown, hypotheses: string
   }
   const c = d as z.infer<typeof FORMAT.conclusion>;
   const problem = txt(c.problem, 500);
-  return problem ? done({ problem, insights: lines(c.insights), proposals: lines(c.proposals), limits: lines(c.limits), ids: ids(c.utterance_ids) }) : null;
+  return problem ? done({ problem, insights: lines(c.insights), proposals: lines(c.proposals), limits: lines(c.limits), ids: ids(c.utterance_ids), strength: txt(c.strength, 300) }) : null;
 }
 
 // body에 든 발언 번호 전부(기록의 근거 일치율에 쓴다).
@@ -258,6 +262,7 @@ const VERDICTS: unknown[] = ["agree", "disagree", "unknown"];
 
 export function mergeEdit(stored: unknown, sent: unknown, key = ""): unknown {
   if (KEEP.has(key)) return stored;
+  if (key === "type") return (THEME_TYPES as unknown[]).includes(sent) ? sent : stored; // 테마 종류는 정해진 세 값만 받는다
   if (typeof stored === "string") {
     const next = txt(sent, 500);
     return typeof sent !== "string" || (!next && REQUIRED.has(key)) ? stored : next;

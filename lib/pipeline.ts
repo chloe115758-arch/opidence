@@ -8,7 +8,9 @@ export async function getState(project: string) {
   const hypotheses = info?.hypotheses ?? [];
   const now: Now = { interviews: interviewsMark(transcripts), hypotheses: hypothesesMark(hypotheses), results };
   // 코드 단계가 생기기 전에 만든 묶음(codes가 없다)은 화면에는 그대로 보이지만 "다시 만들기 필요"로 본다: [정리 시작]을 누르면 새 구조로 만들어진다.
-  const oldInsights = !!results.insights && !(results.insights.body as { codes?: unknown }).codes;
+  // 테마 종류(불편·니즈·장점)가 없는 것도 같은 식으로 본다.
+  const body = results.insights?.body as { codes?: unknown; items?: { type?: unknown }[] } | undefined;
+  const oldInsights = !!body && (!body.codes || (body.items ?? []).some((item) => !item.type));
   const status = (kind: Kind): { status: Status; reason?: string } => {
     const s = statusOf(kind, now);
     return kind === "insights" && oldInsights && s.status === "fresh" ? { status: "stale", reason: "old" } : s;

@@ -39,7 +39,7 @@ function pickQuotes(cited: Cited[]): Cited[] {
 // v2에서 더 담는 것(있는 것만). 글은 화면에서 사람이 고친 내용 그대로이고, 인용은 원문이다.
 export type ReportExtra = {
   purpose?: string;
-  conclusion?: { problem: string; insights: string[]; proposals: string[]; limits: string[] };
+  conclusion?: { problem: string; insights: string[]; proposals: string[]; limits: string[]; strength?: string }; // strength: 지켜야 할 강점 한 줄
   hypotheses?: { text: string; verdict: string; summary: string; support: number; counter: number }[]; // support·counter는 근거로 인정된 참가자 수
   personas?: { name: string; summary: string; goals: string[]; pains: string[]; behaviors: string[]; quote?: Cited }[];
   mvp?: { title: string; reason: string; participants: number }[];
@@ -78,7 +78,7 @@ export function buildReport({
   if (extra?.purpose) out.push(`리서치 목적: ${esc(extra.purpose)}`);
   if (extra?.conclusion) {
     const c = extra.conclusion;
-    out.push("# 결론", "**문제 정의**", esc(c.problem), ...bullets("핵심 인사이트", c.insights), ...bullets("제안", c.proposals), ...bullets("한계", c.limits));
+    out.push("# 결론", "**문제 정의**", esc(c.problem), ...bullets("핵심 인사이트", c.insights), ...bullets("제안", c.proposals), ...(c.strength ? ["**지켜야 할 강점**", esc(c.strength)] : []), ...bullets("한계", c.limits));
   }
   if (extra?.hypotheses?.length) {
     out.push("# 가설 판정");

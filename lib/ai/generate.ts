@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { ChatOpenAI } from "@langchain/openai";
 import { formatTranscripts, promptVersion } from "@/lib/cluster";
-import { FORMAT, PROMPT, VERDICT_LABEL, rankInsights, verdictOf, type Bodies, type Kind, type Results } from "@/lib/results";
+import { FORMAT, PROMPT, THEME_LABEL, VERDICT_LABEL, rankInsights, verdictOf, type Bodies, type Kind, type Results } from "@/lib/results";
 import type { Transcript, Utterance } from "@/lib/types";
 import { mocking } from "./cluster";
 
@@ -26,7 +26,8 @@ const body = <K extends Kind>(results: Results, kind: K) => results[kind]?.body 
 export function buildInput(kind: Kind, { purpose, hypotheses, transcripts, results }: Input): string {
   const utterances = transcripts.flatMap((t) => t.utterances);
   const insights = rankInsights(body(results, "insights")?.items ?? [], utterances)
-    .map((r, i) => `${i + 1}. ${r.item.title} — ${r.item.summary} (참가자 ${r.evidence.participants.length}명)`)
+    // 줄 앞에 테마 종류를 붙인다(사람이 고친 종류 그대로). 기능과 결론 프롬프트가 이 표시를 본다.
+    .map((r, i) => `${i + 1}. ${r.item.type ? `[${THEME_LABEL[r.item.type]}] ` : ""}${r.item.title} — ${r.item.summary} (참가자 ${r.evidence.participants.length}명)`)
     .join("\n");
   const personas = (body(results, "persona_goal")?.items ?? []).map((p) => `- ${p.name}: ${p.summary} / 목표: ${p.goals.join(", ")} / 불편: ${p.pains.join(", ")}`).join("\n");
   const numbered = hypotheses.map((h, i) => `${i + 1}. ${h}`).join("\n");
@@ -85,9 +86,9 @@ function mock(kind: Kind, { hypotheses, transcripts }: Input) {
         { c: 7, name: "(가짜) 진행자 발언뿐인 코드", utterance_ids: [mod] },
       ],
       themes: [
-        { title: "(가짜) 끝났는지 바로 알 수 없어 불안하다", definition: "가짜 응답이에요. 끝났는지 확인하지 못하는 경험이 들어가요. 동작 자체의 어려움은 빼요.", code_numbers: [1, 2] },
-        { title: "(가짜) 앱의 정보가 실제와 달라 헛걸음한다", definition: "가짜 응답이에요. 앱에 보이는 정보와 현장이 다른 경험이 들어가요.", code_numbers: [3, 4] },
-        { title: "(가짜) 처음 시작하기가 어렵다", definition: "가짜 응답이에요.", code_numbers: [5, 7] },
+        { title: "(가짜) 완료 확인의 불안", type: "pain", definition: "가짜 응답이에요. 끝났는지 확인하지 못하는 경험이 들어가요. 동작 자체의 어려움은 빼요.", code_numbers: [1, 2] },
+        { title: "(가짜) 믿을 수 있는 정보에 대한 바람", type: "need", definition: "가짜 응답이에요. 앱에 보이는 정보와 현장이 다른 경험이 들어가요.", code_numbers: [3, 4] },
+        { title: "(가짜) 이용의 가치", type: "strength", definition: "가짜 응답이에요.", code_numbers: [5, 7] },
       ],
     };
   if (kind === "hypotheses")
@@ -142,6 +143,7 @@ function mock(kind: Kind, { hypotheses, transcripts }: Input) {
     problem: "(가짜) 누가, 어떤 상황에서, 무엇 때문에 어려움을 겪는지 쓰는 문제 정의 문장이에요.",
     insights: ["(가짜) 첫 번째 핵심 인사이트", "(가짜) 두 번째 핵심 인사이트", "(가짜) 세 번째 핵심 인사이트"],
     proposals: ["(가짜) 첫 번째 제안", "(가짜) 두 번째 제안"],
+    strength: "(가짜) 지금 만족하는 것을 한 문장으로 써요.",
     limits: ["(가짜) 참가자 수가 적어요", "(가짜) 한 명만 말한 내용은 근거가 약해요"],
     utterance_ids: [...pick(0, 3), "Z-95"],
   };

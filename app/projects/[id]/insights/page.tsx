@@ -7,6 +7,7 @@ import { EmptyCard, PageHead } from "@/components/Page";
 import { Pipeline } from "@/components/Pipeline";
 import { ResultBar } from "@/components/ResultBar";
 import { InsightListSkeleton } from "@/components/Skeletons";
+import { TypePill } from "@/components/ThemeType";
 import { Banner } from "@/components/ui";
 import { getState } from "@/lib/pipeline";
 import { VERDICT_LABEL, codebook, outsideHypotheses, rankInsights, verdictOf, type Bodies } from "@/lib/results";
@@ -97,8 +98,8 @@ async function Body({ params, searchParams }: Props) {
     hasPrevious: results.insights.hasPrevious,
     ...status("insights"),
     // 고치는 칸의 이름. 코드 이름·테마 이름·테마 정의만 고칠 수 있다(번호와 코드의 소속은 바뀌지 않는다).
-    labels: { items: "테마", codes: "코드", title: "테마 이름", summary: "테마 정의", name: "코드 이름" },
-    note: "코드 이름, 테마 이름, 테마 정의를 고칠 수 있어요. 코드가 어느 테마에 속하는지와 근거 인용은 바뀌지 않아요.",
+    labels: { items: "테마", codes: "코드", title: "테마 이름", summary: "테마 정의", type: "테마 종류", name: "코드 이름" },
+    note: "코드 이름, 테마 이름, 테마 정의, 테마 종류(불편·니즈·장점)를 고칠 수 있어요. 코드가 어느 테마에 속하는지와 근거 인용은 바뀌지 않아요.",
   };
   const codes = insights.codes; // 없으면 코드 단계가 생기기 전에 만든 결과다
   // 테마(순번)에 속한 코드를 칩으로 보여 준다
@@ -148,6 +149,7 @@ async function Body({ params, searchParams }: Props) {
                 <h2 className="grow m-0 font-bold" style={{ fontSize: 18, overflowWrap: "anywhere" }}>
                   {item.title}
                 </h2>
+                <TypePill type={item.type} />
               </div>
               {item.summary && <p className="m-0 break-words text-fg-2">{item.summary}</p>}
               <Chips theme={index} />
@@ -156,7 +158,7 @@ async function Body({ params, searchParams }: Props) {
               </Fold>
             </section>
           ))}
-          <span className="small muted">참가자 수가 많은 순서예요. 인용은 원문 그대로이고, 제목과 요약은 AI가 만들고 작성자가 고칠 수 있어요.</span>
+          <span className="small muted">참가자 수가 많은 순서예요. 불편·니즈·장점은 AI가 붙인 종류이고 [수정]에서 바꿀 수 있어요. 인용은 원문 그대로예요.</span>
         </ResultBar>
       )}
 
@@ -174,6 +176,7 @@ async function Body({ params, searchParams }: Props) {
                           {i + 1}
                         </span>
                         <span className="grow break-words">{item.title}</span>
+                        <TypePill type={item.type} />
                         <span className="small muted">{evidence.verified.length > 0 ? `참가자 ${evidence.participants.length}명` : "근거 없음"}</span>
                       </>
                     }
@@ -203,7 +206,7 @@ async function Body({ params, searchParams }: Props) {
             const book = codebook(insights, utterances);
             const note = (r: (typeof book)[number]) => ({ key: String(r.index), name: r.code.name, participants: r.evidence.participants.length, quotes: <Quotes project={id} evidence={r.evidence} /> });
             const columns: BoardColumn[] = ranked
-              .map(({ item, index, evidence }) => ({ title: item.title, participants: evidence.participants.length, color: (index % 8) + 1, notes: book.filter((r) => r.code.theme === index).map(note) }))
+              .map(({ item, index, evidence }) => ({ title: item.title, type: item.type, participants: evidence.participants.length, color: (index % 8) + 1, notes: book.filter((r) => r.code.theme === index).map(note) }))
               .filter((c) => c.notes.length > 0);
             const loose = book.filter((r) => !r.theme);
             if (loose.length > 0) columns.push({ title: "테마 없음", participants: new Set(loose.flatMap((r) => r.evidence.participants)).size, color: 0, notes: loose.map(note) });

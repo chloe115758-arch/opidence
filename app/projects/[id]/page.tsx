@@ -5,6 +5,7 @@ import { Suspense, type ReactNode } from "react";
 import { EmptyCard, PageHead } from "@/components/Page";
 import { Pipeline } from "@/components/Pipeline";
 import { Bone } from "@/components/Skeletons";
+import { TypePill } from "@/components/ThemeType";
 import { getState } from "@/lib/pipeline";
 import { VERDICT_LABEL, rankInsights, verdictOf, type Bodies, type Kind } from "@/lib/results";
 
@@ -215,6 +216,7 @@ async function Body({ params }: { params: Params }) {
                   <span className="grow break-words" style={{ fontWeight: 500, flex: 1, minWidth: 0 }}>
                     {item.title}
                   </span>
+                  <TypePill type={item.type} />
                   <span className="small muted flex-none">참가자 {evidence.participants.length}명</span>
                 </Link>
               ))}

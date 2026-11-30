@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ThemeType } from "@/lib/results";
+import { TypePill } from "./ThemeType";
 
 // 어피니티 보드(보기 전용): 테마마다 세로 열, 코드마다 포스트잇. 포스트잇을 누르면 그 코드의 원문 인용이 보드 아래에 펼쳐진다.
 // 포스트잇은 단추라 Tab으로 닿고 Enter·Space로 열린다. 끌어서 옮기기와 새로 붙이기는 없다.
 export type BoardNote = { key: string; name: string; participants: number; quotes: ReactNode };
-export type BoardColumn = { title: string; participants: number; color: number; notes: BoardNote[] };
+export type BoardColumn = { title: string; type?: ThemeType; participants: number; color: number; notes: BoardNote[] };
 
 export function Board({ columns }: { columns: BoardColumn[] }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -32,6 +34,9 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
           <section key={i} className="board-col" aria-label={`${col.title}, 참가자 ${col.participants}명, 코드 ${col.notes.length}개`}>
             <header>
               <b className="break-words">{col.title}</b>
+              <span className="self-start">
+                <TypePill type={col.type} />
+              </span>
               <span className="small muted">
                 참가자 {col.participants}명 · 코드 {col.notes.length}개
               </span>

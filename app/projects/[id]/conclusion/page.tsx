@@ -86,6 +86,17 @@ async function Body({ params }: { params: Params }) {
         </details>
       </section>
       <Bullets title="핵심 인사이트" items={c.insights} />
+      {/* 장점 테마에서 온 한 줄. 문제 정의와 제안은 불편·니즈를 주재료로 쓴다 */}
+      {c.strength && (
+        <section className="card">
+          <div className="card-h">
+            <h2>
+              지켜야 할 강점 <span className="pill p-ok">장점</span>
+            </h2>
+          </div>
+          <p className="m-0 break-words">{c.strength}</p>
+        </section>
+      )}
       <div className="grid gap-6 min-[961px]:grid-cols-2">
         <Bullets title="제안" items={c.proposals} />
         <Bullets title="한계" items={c.limits} />
