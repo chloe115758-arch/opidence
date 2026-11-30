@@ -9,7 +9,7 @@ export function InfoModal({ label, title, children }: { label: string; title: st
   const ref = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <button type="button" className="info tap" aria-label={label} title={label} onClick={() => ref.current?.showModal()}>
+      <button type="button" className="info-btn tap" aria-label={label} title={label} onClick={() => ref.current?.showModal()}>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
           <circle cx="12" cy="12" r="9" />
           <path d="M12 11v6M12 7.5v.5" />
