@@ -31,7 +31,7 @@ export function InfoModal({ label, title, children }: { label: string; title: st
   );
 }
 
-// 코드북의 코드 하나만 이름을 고친다. 서버는 글자만 받는다(saveEdit → mergeEdit): 보내지 않은 코드와 테마, 발언 번호는 그대로 남는다.
+// 보드에서 고른 코드 하나만 이름을 고친다. 서버는 글자만 받는다(saveEdit → mergeEdit): 보내지 않은 코드와 테마, 발언 번호는 그대로 남는다.
 export function CodeRename({ project, index, name }: { project: string; index: number; name: string }) {
   const onClick = async () => {
     const next = window.prompt("코드 이름을 고쳐 주세요.", name)?.trim();

@@ -19,7 +19,7 @@ import { VERDICT_LABEL, codebook, outsideHypotheses, rankInsights, verdictOf, ty
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> };
 const PILL = { agree: "p-agree", disagree: "p-disagree", unknown: "p-wait" } as const;
 
-// 인사이트: 가장 많이 나온 답변(참가자 수 순 Top 3) / 전체 묶음 / 코드북 / 가설별 판정 / 가설 밖의 발견.
+// 인사이트: 가장 많이 나온 답변(참가자 수 순 Top 3) / 전체 묶음 / 보드(테마별 코드) / 가설별 판정 / 가설 밖의 발견.
 // 묶기는 Thematic Analysis의 순서(코드 → 테마)를 따른다: 발언에 코드를 붙이고, 코드를 모아 테마를 만든다. 묶음 하나가 테마 하나다.
 // 제목은 바로 그리고, 로그인 세션과 주소(?tab=)를 읽는 부분은 Suspense 안에서 읽는다.
 export default function Insights({ params, searchParams }: Props) {
@@ -82,13 +82,14 @@ async function Body({ params, searchParams }: Props) {
   if (!results.insights)
     return <EmptyCard ill="group" title="아직 인사이트가 없어요" desc={`인터뷰 ${transcripts.length}건이 준비됐어요.`} extra={<Pipeline project={id} steps={steps} changed={changed} center />} />;
 
-  const tab = ["all", "codes", "board", "hyp", "out"].includes((await searchParams).tab ?? "") ? (await searchParams).tab! : "top";
+  // 코드북 탭은 보드에 합쳤다(같은 내용을 목록으로 보여 주던 탭). 예전 주소(?tab=codes)는 보드로 연다.
+  const wanted = (await searchParams).tab ?? "";
+  const tab = wanted === "codes" ? "board" : ["all", "board", "hyp", "out"].includes(wanted) ? wanted : "top";
   const insights = results.insights.body as Bodies["insights"];
   const ranked = rankInsights(insights.items, utterances);
   const tabs = [
     ["top", "가장 많이 나온 답변"],
     ["all", `전체 묶음 ${insights.items.length}`],
-    ["codes", "코드북"],
     ["board", "보드"],
     ["hyp", "가설별 판정"],
     ["out", "가설 밖의 발견"],
@@ -217,7 +218,7 @@ async function Body({ params, searchParams }: Props) {
           (() => {
             // 열은 참가자 수가 많은 테마부터. 색은 테마의 원래 순번으로 정해 이름을 고쳐도 바뀌지 않는다(8개가 넘으면 다시 돈다).
             const book = codebook(insights, utterances);
-            const note = (r: (typeof book)[number]) => ({ key: String(r.index), name: r.code.name, participants: r.evidence.participants.length, quotes: <Quotes project={id} evidence={r.evidence} /> });
+            const note = (r: (typeof book)[number]) => ({ key: String(r.index), name: r.code.name, participants: r.evidence.participants.length, quotes: <Quotes project={id} evidence={r.evidence} />, edit: <CodeRename project={id} index={r.index} name={r.code.name} /> });
             const columns: BoardColumn[] = ranked
               .map(({ item, index, evidence }) => ({ title: item.title, type: item.type, participants: evidence.participants.length, color: (index % 8) + 1, notes: book.filter((r) => r.code.theme === index).map(note) }))
               .filter((c) => c.notes.length > 0);
@@ -226,68 +227,23 @@ async function Body({ params, searchParams }: Props) {
             return (
               <>
                 {reviewNote}
-                <span className="s13 muted">테마마다 한 열, 코드마다 포스트잇 하나예요. 보기 전용이에요. 이름은 코드북과 전체 묶음에서 고칠 수 있어요.</span>
+                <span className="row s13 muted" style={{ gap: 6 }}>
+                  <span>테마마다 한 열, 코드마다 포스트잇 하나예요. 포스트잇을 누르면 원문 인용이 펼쳐지고 코드 이름을 고칠 수 있어요.</span>
+                  <InfoModal label="보드 읽는 법 보기" title="보드 읽는 법">
+                    <p className="m-0">
+                      <b>열의 제목</b>은 테마예요. 비슷한 코드를 모아 테마 하나를 만들어요. 참가자가 많은 테마가 왼쪽에 와요.
+                    </p>
+                    <p className="m-0">
+                      <b>포스트잇</b>은 코드예요. 참가자의 발언에 AI가 붙인 짧은 이름표예요. 열 안에서는 말한 참가자가 많은 코드가 위에 와요.
+                    </p>
+                    <p className="m-0">“참가자 n명”은 그 코드에 해당하는 말을 한 참가자 수예요. 아직 테마에 묶이지 않은 코드는 “테마 없음” 열에 모여요.</p>
+                    <p className="m-0">포스트잇을 누르면 보드 아래에 원문 인용이 펼쳐지고, 그 옆의 [수정]으로 코드 이름을 고칠 수 있어요.</p>
+                  </InfoModal>
+                </span>
                 <Board columns={columns} />
               </>
             );
           })()
-        ))}
-      </TabPanel>
-
-      <TabPanel name="codes">
-      {true &&
-        (!codes ? (
-          <EmptyCard
-            ill="group"
-            title="이 결과에는 코드가 없어요"
-            desc="코드 단계가 생기기 전에 만든 결과예요. 다시 정리하면 발언마다 코드를 붙이고, 코드를 모아 테마를 만들어요."
-            extra={<Pipeline project={id} steps={steps} changed={changed} center />}
-          />
-        ) : (
-          <ResultBar {...bar} status={changed ? "fresh" : bar.status}>
-            {reviewNote}
-            <section className="card" style={{ gap: 0, padding: "8px 24px" }}>
-              <div className="card-h" style={{ padding: "16px 0" }}>
-                <h2>
-                  코드 {codes.length}개
-                  <InfoModal label="코드북 읽는 법 보기" title="코드북 읽는 법">
-                    <p className="m-0">
-                      <b>굵은 글씨</b>는 코드예요. 참가자의 발언에 AI가 붙인 짧은 이름표예요.
-                    </p>
-                    <p className="m-0">
-                      <span className="pill p-done">칩</span>은 그 코드가 속한 테마예요. 비슷한 코드를 모아 테마 하나를 만들어요. 아직 테마에 묶이지 않은 코드는 “테마 없음”으로 보여요.
-                    </p>
-                    <p className="m-0">“참가자 n명”은 그 코드에 해당하는 말을 한 참가자 수예요. 코드 이름은 줄 끝의 [수정]으로 하나씩 고칠 수 있어요.</p>
-                  </InfoModal>
-                </h2>
-                <span className="small muted">발언에 붙인 짧은 이름표예요. 말한 참가자가 많은 순서예요.</span>
-              </div>
-              <div className="list">
-                {codebook(insights, utterances).map(({ code, index, theme, evidence }) => (
-                  <div key={index} className="flex items-start gap-3" style={{ padding: "12px 0" }}>
-                    <div className="min-w-0 flex-1">
-                    <Fold
-                      summary={
-                        <>
-                          <b className="break-words" style={{ flex: "1 1 200px", minWidth: 0 }}>
-                            {code.name}
-                          </b>
-                          <span className={`pill ${theme ? "p-done" : "p-wait"}`} style={{ whiteSpace: "normal", maxWidth: "100%" }}>
-                            {theme ?? "테마 없음"}
-                          </span>
-                          <span className="small muted flex-none">참가자 {evidence.participants.length}명</span>
-                        </>
-                      }
-                    >
-                      <Quotes project={id} evidence={evidence} />
-                    </Fold>
-                    </div>
-                    <CodeRename project={id} index={index} name={code.name} />
-                  </div>
-                ))}
-              </div>
-            </section>
-          </ResultBar>
         ))}
       </TabPanel>
 

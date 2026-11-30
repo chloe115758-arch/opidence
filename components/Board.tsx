@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ThemeType } from "@/lib/results";
 import { TypePill } from "./ThemeType";
 
-// 어피니티 보드(보기 전용): 테마마다 세로 열, 코드마다 포스트잇. 포스트잇을 누르면 그 코드의 원문 인용이 보드 아래에 펼쳐진다.
+// 어피니티 보드: 테마마다 세로 열, 코드마다 포스트잇. 포스트잇을 누르면 그 코드의 원문 인용과 이름 고치기 단추가 보드 아래에 펼쳐진다.
 // 포스트잇은 단추라 Tab으로 닿고 Enter·Space로 열린다. 끌어서 옮기기와 새로 붙이기는 없다.
-export type BoardNote = { key: string; name: string; participants: number; quotes: ReactNode };
+export type BoardNote = { key: string; name: string; participants: number; quotes: ReactNode; edit?: ReactNode }; // edit: 이 코드의 이름을 고치는 단추
 export type BoardColumn = { title: string; type?: ThemeType; participants: number; color: number; notes: BoardNote[] };
 
 export function Board({ columns }: { columns: BoardColumn[] }) {
@@ -69,9 +69,12 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
                 <span className={`note-dot note-${current.color}`} aria-hidden="true" />
                 <span className="break-words">{current.name}</span>
               </h2>
-              <button type="button" className="link tap" onClick={close}>
-                닫기
-              </button>
+              <span className="acts items-center">
+                {current.edit}
+                <button type="button" className="link tap" onClick={close}>
+                  닫기
+                </button>
+              </span>
             </div>
             <span className="s13 muted">
               {current.theme} · 참가자 {current.participants}명
