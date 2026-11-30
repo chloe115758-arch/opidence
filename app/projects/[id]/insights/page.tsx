@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
+import { Board, type BoardColumn } from "@/components/Board";
 import { EvidenceLine, Quotes } from "@/components/Evidence";
 import { EmptyCard, PageHead } from "@/components/Page";
 import { Pipeline } from "@/components/Pipeline";
@@ -76,13 +77,14 @@ async function Body({ params, searchParams }: Props) {
   if (!results.insights)
     return <EmptyCard ill="group" title="아직 인사이트가 없어요" desc={`인터뷰 ${transcripts.length}건이 준비됐어요.`} extra={<Pipeline project={id} steps={steps} changed={changed} center />} />;
 
-  const tab = ["all", "codes", "hyp", "out"].includes((await searchParams).tab ?? "") ? (await searchParams).tab! : "top";
+  const tab = ["all", "codes", "board", "hyp", "out"].includes((await searchParams).tab ?? "") ? (await searchParams).tab! : "top";
   const insights = results.insights.body as Bodies["insights"];
   const ranked = rankInsights(insights.items, utterances);
   const tabs = [
     ["top", "가장 많이 나온 답변"],
     ["all", `전체 묶음 ${insights.items.length}`],
     ["codes", "코드북"],
+    ["board", "보드"],
     ["hyp", "가설별 판정"],
     ["out", "가설 밖의 발견"],
   ];
@@ -186,6 +188,34 @@ async function Body({ params, searchParams }: Props) {
           </section>
         </ResultBar>
       )}
+
+      {tab === "board" &&
+        (!codes ? (
+          <EmptyCard
+            ill="group"
+            title="이 결과에는 코드가 없어 보드를 만들 수 없어요"
+            desc="코드 단계가 생기기 전에 만든 결과예요. 다시 정리하면 코드마다 포스트잇 하나, 테마마다 열 하나로 볼 수 있어요."
+            extra={<Pipeline project={id} steps={steps} changed={changed} center />}
+          />
+        ) : (
+          (() => {
+            // 열은 참가자 수가 많은 테마부터. 색은 테마의 원래 순번으로 정해 이름을 고쳐도 바뀌지 않는다(8개가 넘으면 다시 돈다).
+            const book = codebook(insights, utterances);
+            const note = (r: (typeof book)[number]) => ({ key: String(r.index), name: r.code.name, participants: r.evidence.participants.length, quotes: <Quotes project={id} evidence={r.evidence} /> });
+            const columns: BoardColumn[] = ranked
+              .map(({ item, index, evidence }) => ({ title: item.title, participants: evidence.participants.length, color: (index % 8) + 1, notes: book.filter((r) => r.code.theme === index).map(note) }))
+              .filter((c) => c.notes.length > 0);
+            const loose = book.filter((r) => !r.theme);
+            if (loose.length > 0) columns.push({ title: "테마 없음", participants: new Set(loose.flatMap((r) => r.evidence.participants)).size, color: 0, notes: loose.map(note) });
+            return (
+              <>
+                {reviewNote}
+                <span className="s13 muted">테마마다 한 열, 코드마다 포스트잇 하나예요. 보기 전용이에요. 이름은 코드북과 전체 묶음에서 고칠 수 있어요.</span>
+                <Board columns={columns} />
+              </>
+            );
+          })()
+        ))}
 
       {tab === "codes" &&
         (!codes ? (

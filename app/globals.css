@@ -6,6 +6,8 @@
   --acc: #3366FF; --acc-bg: #EBF0FF; --on-acc: #FFFFFF; --warn: #B86B0D; --warn-bg: #FFF5E5;
   --ok: #1A8059; --ok-bg: #E5F5ED; --danger: #F03F3F; --danger-bg: rgba(255, 0, 0, .19); --dim: rgba(0, 0, 0, .45); --player: #16181D;
   color-scheme: light;
+  /* 어피니티 보드의 포스트잇 색(테마마다 하나). design-reference.css에 없어 여기서 정했다. 글자는 --ink를 쓴다: 대비 12:1 이상 */
+  --note-0: #E9ECEF; --note-1: #FFF3BF; --note-2: #D3F9D8; --note-3: #D0EBFF; --note-4: #FFE3E3; --note-5: #E5DBFF; --note-6: #FFE8CC; --note-7: #C5F6FA; --note-8: #FFDEEB;
 }
 /* 어두운 화면은 OS 설정만 따른다. design-reference.css의 data-theme 전환은 옮기지 않았다(앱에 테마 전환 버튼이 없다). */
 @media (prefers-color-scheme: dark) {
@@ -14,6 +16,8 @@
     --acc: #6B8FFF; --acc-bg: #1B2540; --on-acc: #FFFFFF; --warn: #E3A04A; --warn-bg: #2B2214;
     --ok: #4CC38A; --ok-bg: #12291F; --danger: #FF6B6B; --danger-bg: rgba(255, 90, 90, .2); --dim: rgba(0, 0, 0, .6); --player: #0A0C10;
     color-scheme: dark;
+    /* 어두운 화면의 포스트잇: 어두운 바탕에 밝은 글자(--ink). 대비 9:1 이상 */
+    --note-0: #2A2F37; --note-1: #4A3F0A; --note-2: #173D22; --note-3: #12324D; --note-4: #4A1C1C; --note-5: #2E2459; --note-6: #4A2C0A; --note-7: #0E3A40; --note-8: #4A1830;
   }
 }
 
@@ -140,6 +144,25 @@ body {
   .persona-scale{display:flex;gap:4px}.persona-scale i{width:10px;height:10px;border-radius:50%;background:var(--line)}.persona-scale i.on{background:var(--acc)}
   a.step { color: inherit; }
   @media (max-width: 960px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  /* 어피니티 보드(프로토타입에 없다). 열은 가로로 놓이고, 넘치면 보드 안에서만 가로로 스크롤한다. 좁은 화면에서는 열이 세로로 쌓인다. */
+  .board { display: flex; gap: 16px; align-items: flex-start; overflow-x: auto; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+  .board-col { flex: none; width: 232px; display: flex; flex-direction: column; gap: 12px; }
+  .board-col header { display: flex; flex-direction: column; gap: 2px; padding: 0 2px 8px; border-bottom: 2px solid var(--line); min-height: 76px; }
+  .board-notes { display: flex; flex-direction: column; gap: 10px; }
+  .note { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-height: 92px; padding: 12px; border: 0; border-radius: 4px; text-align: left; font-weight: 600; color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 4px 8px rgba(0, 0, 0, .06); cursor: pointer; }
+  .note .small { font-weight: 500; opacity: .8; }
+  .note:hover { box-shadow: 0 2px 4px rgba(0, 0, 0, .16), 0 8px 16px rgba(0, 0, 0, .08); }
+  .note[aria-expanded="true"] { outline: 2px solid var(--acc); outline-offset: 2px; }
+  .note-0 { background: var(--note-0); } .note-1 { background: var(--note-1); } .note-2 { background: var(--note-2); } .note-3 { background: var(--note-3); } .note-4 { background: var(--note-4); }
+  .note-5 { background: var(--note-5); } .note-6 { background: var(--note-6); } .note-7 { background: var(--note-7); } .note-8 { background: var(--note-8); }
+  .note-dot { width: 12px; height: 12px; border-radius: 2px; flex: none; border: 1px solid var(--line); }
+  @media (max-width: 640px) {
+    .board { flex-direction: column; overflow-x: visible; }
+    .board-col { width: 100%; }
+    .board-col header { min-height: 0; }
+    .board-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
 
   /* 프로토타입에 없는 것: 여러 줄 입력, 도움말, 프로젝트 카드, 라디오로 만든 칩(키보드 화살표로 고른다) */
   .field textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--surface); font-weight: 500; resize: vertical; }
