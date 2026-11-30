@@ -60,12 +60,13 @@ export function Pipeline({ project, steps, changed, center }: { project: string;
                     <span key={k} className="mr-3 inline-block" style={{ fontWeight: job.current.includes(k) ? 700 : 400, opacity: job.done.includes(k) || job.current.includes(k) ? 1 : 0.6 }}>
                       {job.done.includes(k) ? "✓ " : ""}
                       {KIND_LABEL[k]}
+                      {job.current.includes(k) && <span className="spin ml-1" style={{ width: 10, height: 10, verticalAlign: -1 }} aria-hidden="true" />}
                     </span>
                   ))}
-                  <span className="block">
-                    지금 {job.current.map((k) => KIND_LABEL[k]).join("·")} 단계예요({job.done.length + 1}/{job.kinds.length}). 전체 {aboutTime(job.estimate)} 걸려요. 다른 메뉴를 봐도 계속돼요. 창을 닫거나 새로 고치면 멈춰요.{" "}
-                    <span aria-hidden="true">· {seconds}초 지남</span>
+                  <span className="inline-block whitespace-nowrap">
+                    <b className="text-danger">{aboutTime(job.estimate)} 소요</b> <span aria-hidden="true">· {seconds}초 지남</span>
                   </span>
+                  <span className="mt-[5px] block">정리하는 동안 다른 작업을 해도 괜찮아요. 단, 창을 닫거나 새로고침하면 정리가 멈춰요.</span>
                 </>
               ) : (
                 <>
