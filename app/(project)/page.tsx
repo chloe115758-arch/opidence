@@ -52,7 +52,7 @@ async function TranscriptList() {
   await connection();
   const list = await getTranscripts();
   if (list.length === 0)
-    return <EmptyCard ill="upload" title="아직 올린 인터뷰가 없어요" desc="녹음을 전사한 txt 파일이나 녹음 파일을 올려 주세요. 여러 개를 한꺼번에 올릴 수 있어요." />;
+    return <EmptyCard ill="upload" title="아직 올린 인터뷰가 없어요" desc="녹음을 전사한 txt 파일을 올려 주세요. 여러 개를 한꺼번에 올릴 수 있어요." />;
   return (
     <section className="card" style={{ gap: 0, padding: "8px 24px" }}>
       <div className="card-h" style={{ padding: "16px 0" }}>

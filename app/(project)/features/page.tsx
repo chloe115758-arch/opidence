@@ -1,5 +1,5 @@
-import { Locked } from "@/components/Page";
+import { Locked } from "@/components/Locked";
 
 export default function Page() {
-  return <Locked title="기능 도출" what="MVP 기능은" />;
+  return <Locked title="기능 도출" topic="MVP 기능은" />;
 }

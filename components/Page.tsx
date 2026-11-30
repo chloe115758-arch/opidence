@@ -6,9 +6,9 @@ import { ILL } from "./illust";
 export function PageHead({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
   return (
     <div className="head">
-      <div>
-        <h1>{title}</h1>
-        {sub && <p>{sub}</p>}
+      <div className="min-w-0">
+        <h1 className="break-words">{title}</h1>
+        {sub && <p className="break-words">{sub}</p>}
       </div>
       {children && <div className="acts">{children}</div>}
     </div>
@@ -33,27 +33,41 @@ export function EmptyCard({ ill, title, desc, extra, children }: { ill: keyof ty
   );
 }
 
-// 잠금 화면(페르소나, 기능 도출, 결론): 인사이트가 먼저 있어야 한다. 칩은 순서를 보여 주는 표시다(지금은 실제 상태와 이어져 있지 않다).
-export function Locked({ title, what }: { title: string; what: string }) {
+// 잠금 화면(페르소나, 기능 도출, 결론)의 내용. 칩은 실제 상태다: 인터뷰와 인사이트가 있는지에 따라 문구와 버튼이 달라진다.
+// topic은 조사를 붙인 이름이다(예: "페르소나는").
+export function LockedCard({ title, topic, interviews, insights }: { title: string; topic: string; interviews: number; insights: number }) {
+  const step = interviews === 0 ? "interviews" : insights === 0 ? "insights" : "soon";
   return (
-    <>
-      <PageHead title={title} />
-      <EmptyCard
-        ill="logo"
-        title="먼저 인사이트를 만들어 주세요"
-        desc={`${what} 인사이트의 근거를 바탕으로 만들어요. 인사이트가 생기면 여기서 바로 만들 수 있어요.`}
-        extra={
-          <div className="flow">
-            <span className="chip" aria-pressed="true">인터뷰 완료</span>
-            <span className="chip">인사이트 필요</span>
-            <span className="chip">{title}</span>
-          </div>
-        }
-      >
+    <EmptyCard
+      ill="logo"
+      title={step === "interviews" ? "먼저 인터뷰를 올려 주세요" : step === "insights" ? "먼저 인사이트를 만들어 주세요" : `${topic} 아직 준비 중이에요`}
+      desc={
+        step === "soon"
+          ? "인터뷰와 인사이트는 준비됐어요. 이 메뉴는 다음 단계에서 열려요."
+          : `${topic} 인사이트의 근거를 바탕으로 만들어요. ${step === "interviews" ? "인터뷰를 올리고 인사이트를 만들면" : "인사이트가 생기면"} 여기서 만들 수 있어요.`
+      }
+      extra={
+        <div className="flow">
+          <span className="chip" aria-pressed={interviews > 0}>
+            {interviews > 0 ? "인터뷰 완료" : "인터뷰 필요"}
+          </span>
+          <span className="chip" aria-pressed={insights > 0}>
+            {insights > 0 ? "인사이트 완료" : "인사이트 필요"}
+          </span>
+          <span className="chip">{title}</span>
+        </div>
+      }
+    >
+      {step === "interviews" && (
+        <Link className="btn" href="/">
+          인터뷰 올리기
+        </Link>
+      )}
+      {step === "insights" && (
         <Link className="btn sec" href="/insights">
           인사이트로 가기
         </Link>
-      </EmptyCard>
-    </>
+      )}
+    </EmptyCard>
   );
 }

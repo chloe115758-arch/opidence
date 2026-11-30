@@ -1,8 +1,5 @@
-import { Button, ContentBadge, TextButton, TextField, Typography } from "@montage-ui/core";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { EXAMPLES } from "./examples";
-import { Quote } from "./Quote";
 
 // 로딩 자리(뼈대). 두 가지 원칙을 지킨다.
 // 1) 회색(중립색)만 쓴다. 파란색(강조색)은 근거를 뜻하므로 로딩 자리에 쓰지 않는다.
@@ -68,146 +65,80 @@ export function TranscriptListSkeleton() {
   );
 }
 
-// 주제 분류의 분석 영역. components/Analyze.tsx와 같은 구조를 써서 같은 높이를 잡는다.
-export function AnalyzeSkeleton() {
-  return (
-    <div role="status" aria-busy="true" className="w-full space-y-4">
-      <Status label="분석 영역을 불러오는 중…" />
-      {/* components/Analyze.tsx의 질문 입력(제목, 설명, 입력칸 1개, 질문 추가)과 같은 구조. 지난 질문이 여러 개면 입력칸이 늘어난다 */}
-      <div className="space-y-2">
-        <p className="text-sm font-semibold">
-          <Bone>무엇을 알고 싶나요? (선택)</Bone>
-        </p>
-        <p className="text-sm text-fg-2">
-          <Bone className="block w-full">질문을 적으면 질문마다 답과 반대되는 말을 찾아 정리해요. 비워 두면 알아서 묶어요.</Bone>
-        </p>
-        <Bone className="block w-full">
-          <TextField readOnly placeholder="예: 반납할 때 어떤 경험을 했나요?" />
-        </Bone>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <Bone>
-            <TextButton size="small">+ 질문 추가</TextButton>
-          </Bone>
-          <p className="text-xs">
-            <Bone>질문은 분석 결과와 함께 저장돼요.</Bone>
-          </p>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Bone>
-          <Button size="medium">다시 분석하기</Button>
-        </Bone>
-        <p className="text-sm text-fg-2">
-          <Bone>오늘 남은 분석 10회 · 하루 10회예요. 자정에 다시 채워져요</Bone>
-        </p>
-      </div>
-      <div />
-    </div>
-  );
-}
-
-const SAMPLE_QUOTE = {
-  id: "A-01",
-  status: "verified",
-  utterance: { id: "A-01", label: "A", seq: 1, role: "participant", text: "출퇴근할 때 거의 매일 써요. 집에서 지하철역까지 걸으면 15분인데 자전거로 가면 5분이면 가니까요.", },
-} as const;
-
-// 주제 분류의 묶음 카드. app/insights/page.tsx의 카드와 같은 구조를 쓴다(인용 카드는 실제 Quote를 보이지 않게 그려 높이를 빌린다).
-// 카드가 화면 맨 아래라 개수와 길이가 달라도 아래 요소는 밀리지 않는다.
+// 인사이트의 묶음 카드. app/(project)/insights/page.tsx의 카드와 같은 구조를 쓴다. 카드가 화면 맨 아래라 개수와 길이가 달라도 아래 요소는 밀리지 않는다.
 export function InsightListSkeleton() {
   return (
     <>
       {[0, 1].map((i) => (
-        <section key={i} role="status" aria-busy="true" className="rounded-2xl border border-line bg-surface p-6">
+        <section key={i} role="status" aria-busy="true" className="card">
           <Status label="묶음을 불러오는 중…" />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Typography as="h2" variant="headline1" weight="bold">
-              <Bone>묶음 제목이 들어올 자리예요</Bone>
-            </Typography>
+          <div className="row">
             <Bone>
-              <ContentBadge size="small" variant="outlined" color="neutral">
-                근거 4개
-              </ContentBadge>
+              <b style={{ fontSize: 18 }}>묶음 제목이 들어올 자리예요</b>
             </Bone>
           </div>
-          <p className="mt-2 break-words text-fg-2">
-            <Bone className="block w-full">묶음 요약이 들어올 자리예요. 비슷한 발언을 묶은 두 문장 정도의 요약이에요.</Bone>
-          </p>
-          <div className="mt-5 space-y-3">
-            <Bone className="block w-full">
-              <Quote checked={SAMPLE_QUOTE} />
-            </Bone>
-          </div>
+          <Bone className="block w-full">묶음 요약이 들어올 자리예요. 비슷한 발언을 묶은 두 문장 정도의 요약이에요.</Bone>
+          <Bone className="s13">참가자 3명 (A, C, E) · 근거 4개</Bone>
         </section>
       ))}
     </>
   );
 }
 
-// 검색 · 찾기의 입력 줄과 안내. components/Search.tsx의 위쪽(입력 칸, 예시, 남은 횟수)과 같은 구조를 쓴다.
+// 검색 · 찾기의 입력 줄과 예시. components/Search.tsx의 위쪽과 같은 구조를 쓴다.
 export function SearchSkeleton() {
   return (
-    <div role="status" aria-busy="true" className="space-y-6">
+    <div role="status" aria-busy="true" style={{ display: "contents" }}>
       <Status label="검색 화면을 불러오는 중…" />
-      <div className="flex flex-wrap gap-3">
-        <div className="min-w-0 flex-1">
-          <Bone className="block w-full">
-            <TextField readOnly placeholder="예: 이용하면서 불편했던 점은 무엇인가요? (200자까지)" />
-          </Bone>
-        </div>
+      <div className="row">
+        <Bone className="block flex-1" >
+          <span className="block" style={{ padding: "12px 16px", border: "1px solid transparent" }}>예: 이용하면서 불편했던 점은 무엇인가요?</span>
+        </Bone>
         <Bone>
-          <Button size="large">찾기</Button>
+          <span className="btn">찾기</span>
         </Bone>
       </div>
-      <div className="space-y-2 text-sm">
-        <p className="flex flex-wrap gap-x-3 gap-y-1 text-fg-3">
-          <Bone>예시:</Bone>
-          {EXAMPLES.map((x) => (
-            <Bone key={x}>
-              <span className="font-medium">{x}</span>
-            </Bone>
-          ))}
-        </p>
-        <p className="text-fg-2">
-          <Bone>오늘 남은 검색 30회 · 하루 30회예요. 자정에 다시 채워져요</Bone>
-        </p>
+      <div className="flow">
+        {EXAMPLES.map((x) => (
+          <Bone key={x}>
+            <span className="chip">{x}</span>
+          </Bone>
+        ))}
       </div>
-      <div />
+      <Bone className="small">오늘 남은 검색 30회 · 하루 30회예요. 자정에 다시 채워져요</Bone>
     </div>
   );
 }
 
-// 원문 보기. app/transcripts/[label]/page.tsx와 같은 구조를 쓴다. 되돌아가는 링크는 데이터가 필요 없어 그대로 그린다.
+// 원문 보기. app/(project)/transcripts/[label]/page.tsx와 같은 구조를 쓴다.
 export function TranscriptSkeleton() {
   return (
-    <div role="status" aria-busy="true" className="space-y-6">
-      <Status label="전사본을 불러오는 중…" />
-      <div>
-        <Link href="/" className="text-sm font-medium text-fg-3 hover:text-fg">
-          ← 전사본 목록
-        </Link>
-        <Typography as="h1" variant="title3" weight="bold" display="block" sx={{ marginTop: 8 }}>
-          <Bone>참가자 A</Bone>
-        </Typography>
-        <p className="mt-2 break-words text-fg-2">
-          <Bone>가상 | 20대 후반 | 직장인 | 이용 빈도: 주 5회</Bone>
-        </p>
+    <div role="status" aria-busy="true" style={{ display: "contents" }}>
+      <Status label="인터뷰를 불러오는 중…" />
+      <div className="head">
+        <div>
+          <h1>
+            <Bone>참가자 A</Bone>
+          </h1>
+          <p>
+            <Bone>발언 16개 · 가상 | 20대 후반 | 직장인 | 이용 빈도: 주 5회</Bone>
+          </p>
+        </div>
       </div>
-      <ol className="space-y-1 rounded-2xl border border-line bg-surface p-3">
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <li key={i} className="rounded-xl py-3 pr-4 pl-5">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-3">
-              <Bone>
-                <span className="font-mono">A-01</span>
-              </Bone>
-              <Bone>참가자 A</Bone>
-            </p>
-            <p className="mt-1 break-words text-fg">
+      <section className="card">
+        <div className="card-h">
+          <h2>
+            <Bone>원문</Bone>
+          </h2>
+        </div>
+        <div>
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="tline">
               <Bone className="block w-full">출퇴근할 때 거의 매일 써요. 집에서 지하철역까지 걸으면 15분인데 자전거로 가면 5분이면 가니까요.</Bone>
-            </p>
-          </li>
-        ))}
-      </ol>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

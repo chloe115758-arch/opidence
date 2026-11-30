@@ -45,7 +45,7 @@ AI가 묶음 제목과 요약을 써도, **화면에 보이는 인용 문장은 
 | 주제 분류 | OpenAI API(LangChain.js `ChatOpenAI`) | `prompts/묶음.md` v1 | 묶음 기준과 이름, 근거는 번호만 받는 규칙 |
 | 검색 · 찾기 | 임베딩(OpenAI, 직접 호출) + 답변(LangChain.js) | `prompts/근거.md` v1 | 인용 허용 규칙, 근거 없음 판단, 근거 표시 방식(B안 기본) |
 | 전사본 자동 정리·화자 확인·개인정보 검사·리포트 | **AI 없음**(규칙과 코드) | — | 규칙의 범위, 사용자가 역할을 직접 고르게 한 것 |
-| 화면 | Claude Code, Montage 디자인 시스템 | `CLAUDE.md`의 화면 규칙, `ux-writing-kr` 스킬(문구) | 해요체 통일, 용어("묶음"), 인용 세로 띠 같은 디자인 판단 |
+| 화면 | Claude Code, 직접 만든 컴포넌트(`docs/v2/design-reference.css` 기준) | `CLAUDE.md`의 화면 규칙, `ux-writing-kr` 스킬(문구) | 해요체 통일, 용어("묶음"), 인용 세로 띠 같은 디자인 판단 |
 
 - **질문 개수·점수 같은 계산은 AI가 하지 않아요.** AI는 읽고 묶고 요약만 하고, 개수·횟수·검증은 코드가 해요.
 - 프롬프트는 `prompts/`에 버전을 붙여 쌓아요. 코드는 가장 아래 버전을 써요. 현재 둘 다 v1이고, v2는 4일차 측정 뒤에 반영할 예정이에요.
@@ -136,35 +136,5 @@ AI가 묶음 제목과 요약을 써도, **화면에 보이는 인용 문장은 
 ## 라이선스와 고지
 
 - 이 저장소의 코드 라이선스는 아직 정하지 않았어요.
-- 화면 컴포넌트는 [Montage](https://github.com/wanteddev/montage-web)(`@montage-ui/core`, `@montage-ui/nextjs`, MIT, Copyright (c) 2026 Wanted Lab, Inc.)를 써요. **원티드 로고와 `wanted` 로딩 애니메이션은 쓰지 않아요.** 라이선스 전문은 아래에 있어요.
 - 문구 작성 스킬(`.claude/skills/ux-writing-kr`)은 MIT 라이선스이고, 그 안의 번역투 분류는 MIT 프로젝트 [im-not-ai (humanize-korean)](https://github.com/epoko77-ai/im-not-ai)(Copyright (c) 2026 epoko77-ai)에서 영감을 받았어요. 고지는 스킬 폴더의 `LICENSE`에 있어요.
 - 그 밖의 라이브러리(Next.js, React, Tailwind CSS, Supabase, LangChain.js 등)는 각자의 라이선스를 따라요(`package.json`).
-
-<details>
-<summary>Montage 라이선스 전문</summary>
-
-```text
-MIT License
-
-Copyright (c) 2026 Wanted Lab, Inc.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-</details>

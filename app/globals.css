@@ -1,7 +1,4 @@
 @import "tailwindcss";
-/* Montage(원티드 디자인 시스템)의 색·글자·그림자 값. 레이어에 넣어야 Tailwind 클래스가 덮어쓸 수 있다.
-   reset.css는 불러오지 않는다: Tailwind 기본 초기화와 겹치고, 레이어 밖에 두면 여백 클래스를 지운다. */
-@import "@montage-ui/core/theme.css" layer(base);
 
 /* ───────── 디자인 토큰: docs/v2/design-reference.css의 값 그대로(밝은·어두운 화면). 색은 여기서만 정한다. ───────── */
 :root {
@@ -10,8 +7,7 @@
   --ok: #1A8059; --ok-bg: #E5F5ED; --danger: #F03F3F; --danger-bg: rgba(255, 0, 0, .19); --dim: rgba(0, 0, 0, .45); --player: #16181D;
   color-scheme: light;
 }
-/* 어두운 화면은 OS 설정만 따른다. design-reference.css의 data-theme 전환은 옮기지 않았다:
-   앱에는 테마 전환 버튼이 없고, Montage의 ThemeProvider가 html에 data-theme="light"를 붙여 어두운 화면을 막기 때문이다. */
+/* 어두운 화면은 OS 설정만 따른다. design-reference.css의 data-theme 전환은 옮기지 않았다(앱에 테마 전환 버튼이 없다). */
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0F1115; --surface: #171A1F; --ink: #F2F4F7; --sub: #A3A9B3; --line: #2A2F37;
@@ -44,8 +40,7 @@
   --color-danger-soft: var(--danger-bg);
 }
 
-/* 레이어 밖에, html body로 쓴다: Montage가 넣는 body 바탕색(흰색)보다 먼저 적용되게. Montage를 걷어내면 body만 써도 된다. */
-html body {
+body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans);
@@ -125,6 +120,14 @@ html body {
   .toast.on{opacity:1}
   .spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}
   @keyframes sp{to{transform:rotate(360deg)}}
+
+  .tline{display:flex;gap:12px;padding:8px;border-radius:8px;align-items:flex-start}
+  .tline.hl{background:var(--acc-bg)}
+  .tline .id{font-size:12px;color:var(--sub);font-weight:500;width:44px;flex:none;padding-top:2px}
+  .tline .who{font-size:12px;font-weight:600;width:56px;flex:none;padding-top:2px}
+  .tline.mod .who,.tline.mod .tx{color:var(--sub)}
+  .tline .tx{flex:1;min-width:0;overflow-wrap:anywhere}
+  pre.report{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:20px;margin:0;font-family:inherit;font-size:13px;overflow-wrap:anywhere;max-height:560px;overflow:auto}
 
   /* 프로토타입에 없는 것: 여러 줄 입력, 도움말, 프로젝트 카드, 라디오로 만든 칩(키보드 화살표로 고른다) */
   .field textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--surface); font-weight: 500; resize: vertical; }

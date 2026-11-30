@@ -1,12 +1,12 @@
 "use client";
 
-// B안에서 답변 문장 옆에 붙는 번호. 누르면 같은 번호의 원문 카드를 선택한다.
+// 요약 문장 옆에 붙는 번호 [n]. 누르면 같은 번호의 인용 카드를 선택한다.
 export function CiteLink({ n }: { n: number }) {
   return (
     <a
       href={`#cite-${n}`}
       aria-label={`근거 ${n} 보기`}
-      className="tap-y ml-1 rounded-md bg-accent px-1.5 py-0.5 align-text-top text-xs font-semibold text-on-accent"
+      className="link tap-y ml-1"
       onClick={(e) => {
         e.preventDefault();
         const { scrollX, scrollY } = window;
@@ -16,7 +16,7 @@ export function CiteLink({ n }: { n: number }) {
         document.getElementById(`cite-${n}`)?.scrollIntoView({ block: "nearest" });
       }}
     >
-      {n}
+      [{n}]
     </a>
   );
 }
