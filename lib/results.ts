@@ -22,7 +22,7 @@ export const KIND_OBJECT: Record<Kind, string> = {
 };
 // 프롬프트 파일(prompts/)과 쓰는 버전. 고칠 때는 파일에 새 버전을 더하고 여기 숫자를 바꾼다.
 export const PROMPT: Record<Kind, { file: string; version: string }> = {
-  insights: { file: "묶음.md", version: "v1" },
+  insights: { file: "묶음.md", version: "v3" },
   hypotheses: { file: "가설.md", version: "v1" },
   persona_goal: { file: "페르소나.md", version: "v1" },
   features: { file: "기능.md", version: "v1" },
@@ -33,14 +33,17 @@ export const PROMPT: Record<Kind, { file: string; version: string }> = {
 
 export type Verdict = "agree" | "disagree" | "unknown";
 export const VERDICT_LABEL: Record<Verdict, string> = { agree: "일치", disagree: "불일치", unknown: "근거 부족" };
+// 테마(예전 이름: 묶음). title은 테마 이름, summary는 테마 정의(포함·제외 기준), ids는 속한 코드들의 발언 번호를 합친 것.
 export type InsightItem = { title: string; summary: string; ids: string[] };
+// 코드(Thematic Analysis의 코드): 발언에 붙인 짧은 이름표. theme은 속한 테마의 순번(items의 인덱스), 어느 테마에도 없으면 -1.
+export type CodeItem = { name: string; ids: string[]; theme: number };
 export type HypothesisItem = { text: string; summary: string; support: string[]; counter: string[]; mixed: string[]; verdict?: Verdict };
 export type PersonaItem = { name: string; summary: string; goals: string[]; pains: string[]; behaviors: string[]; ids: string[] };
 export type FeatureItem = { title: string; reason: string; ids: string[] };
 // 행동 변수: 행동의 정도(1~5)로 사람을 나눈다. level은 사람이 고치지 않는다(글자만 고친다).
 export type BehaviorItem = { name: string; summary: string; scales: { label: string; level: number }[]; behaviors: string[]; ids: string[] };
 export type Bodies = {
-  insights: { items: InsightItem[] };
+  insights: { items: InsightItem[]; codes?: CodeItem[] }; // codes가 없으면 코드 단계가 생기기 전에 만든 결과다
   hypotheses: { items: HypothesisItem[] };
   persona_goal: { items: PersonaItem[] };
   features: { mvp: FeatureItem[]; nice: FeatureItem[] };
@@ -53,7 +56,11 @@ export type Bodies = {
 const idList = z.array(z.string());
 const strList = z.array(z.string());
 export const FORMAT = {
-  insights: z.object({ clusters: z.array(z.object({ title: z.string(), summary: z.string(), utterance_ids: idList })).max(8) }),
+  // 코드 → 테마 순서로 받는다. 코드에는 번호(c)를 붙이게 하고, 테마는 그 번호로 코드를 가리킨다.
+  insights: z.object({
+    codes: z.array(z.object({ c: z.number().int(), name: z.string(), utterance_ids: idList })).max(60),
+    themes: z.array(z.object({ title: z.string(), definition: z.string(), code_numbers: z.array(z.number().int()) })).max(8),
+  }),
   hypotheses: z.object({ results: z.array(z.object({ h: z.number().int(), summary: z.string(), support_ids: idList, counter_ids: idList, mixed_ids: idList })).max(3) }),
   persona_goal: z.object({ personas: z.array(z.object({ name: z.string(), summary: z.string(), goals: strList, pains: strList, behaviors: strList, utterance_ids: idList })).max(3) }),
   features: z.object({
@@ -80,8 +87,23 @@ export function toBody<K extends Kind>(kind: K, raw: unknown, hypotheses: string
   const d = parsed.data as never;
   const done = (body: Bodies[Kind] | null) => body as Bodies[K] | null;
   if (kind === "insights") {
-    const items = (d as z.infer<typeof FORMAT.insights>).clusters.map((c) => ({ title: txt(c.title, 200), summary: txt(c.summary, 500), ids: ids(c.utterance_ids) })).filter((c) => c.title);
-    return done({ items });
+    const raw = d as z.infer<typeof FORMAT.insights>;
+    // 코드: 이름과 발언 번호가 있는 것만. 같은 번호(c)가 두 번 오면 처음 것만 쓴다.
+    const byNumber = new Map<number, CodeItem>();
+    for (const c of raw.codes) {
+      const code = { name: txt(c.name, 60), ids: ids(c.utterance_ids), theme: -1 };
+      if (code.name && code.ids.length > 0 && !byNumber.has(c.c)) byNumber.set(c.c, code);
+    }
+    // 테마: 이름이 있고 살아 있는 코드를 하나라도 가진 것만. 한 코드는 처음 가리킨 테마 하나에만 속한다.
+    const items: InsightItem[] = [];
+    for (const t of raw.themes) {
+      const title = txt(t.title, 200);
+      const mine = [...new Set(t.code_numbers)].map((n) => byNumber.get(n)).filter((c): c is CodeItem => !!c && c.theme === -1);
+      if (!title || mine.length === 0) continue;
+      for (const c of mine) c.theme = items.length;
+      items.push({ title, summary: txt(t.definition, 500), ids: [...new Set(mine.flatMap((c) => c.ids))].slice(0, 80) });
+    }
+    return items.length ? done({ items, codes: [...byNumber.values()] }) : null;
   }
   if (kind === "hypotheses") {
     const results = (d as z.infer<typeof FORMAT.hypotheses>).results;
@@ -140,6 +162,22 @@ export function evidenceOf(idList: string[], utterances: Utterance[]): Evidence 
   const checked = idList.map((id) => checkEvidence(id, utterances));
   const verified = checked.filter((c): c is Extract<Checked, { status: "verified" }> => c.status === "verified");
   return { checked, verified, participants: participantsOf(checked), dropped: checked.length - verified.length };
+}
+
+// 코드와 테마에서, 원문 대조를 통과하지 못한 번호(없는 번호, 진행자 발언)를 저장하기 전에 뺀다. 번호가 하나도 안 남은 코드는 버린다.
+// 테마의 번호는 남은 코드에서 다시 모은다. 코드가 없는 예전 구조는 그대로 돌려준다.
+export function pruneInsights(body: Bodies["insights"], utterances: Utterance[]): Bodies["insights"] {
+  if (!body.codes) return body;
+  const ok = (list: string[]) => list.filter((id) => checkEvidence(id, utterances).status === "verified");
+  const codes = body.codes.map((c) => ({ ...c, ids: ok(c.ids) })).filter((c) => c.ids.length > 0);
+  return { items: body.items.map((item, i) => ({ ...item, ids: [...new Set(codes.filter((c) => c.theme === i).flatMap((c) => c.ids))].slice(0, 80) })), codes };
+}
+
+// 코드북: 코드마다 근거와 속한 테마 이름. 말한 참가자가 많은 순.
+export function codebook(body: Bodies["insights"], utterances: Utterance[]) {
+  return (body.codes ?? [])
+    .map((code, index) => ({ code, index, theme: body.items[code.theme]?.title ?? null, evidence: evidenceOf(code.ids, utterances) }))
+    .sort((a, b) => b.evidence.participants.length - a.evidence.participants.length || b.evidence.verified.length - a.evidence.verified.length || a.index - b.index);
 }
 
 // 가장 많이 나온 답변: 근거로 인정된 참가자 수가 많은 순, 같으면 인정된 발언이 많은 순, 그래도 같으면 AI가 준 순서.

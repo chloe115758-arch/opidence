@@ -7,7 +7,12 @@ export async function getState(project: string) {
   const [info, transcripts, results, utterances] = await Promise.all([getProject(project), getTranscripts(project), getResults(project), getUtterances(project)]);
   const hypotheses = info?.hypotheses ?? [];
   const now: Now = { interviews: interviewsMark(transcripts), hypotheses: hypothesesMark(hypotheses), results };
-  const status = (kind: Kind): { status: Status; reason?: string } => statusOf(kind, now);
+  // 코드 단계가 생기기 전에 만든 묶음(codes가 없다)은 화면에는 그대로 보이지만 "다시 만들기 필요"로 본다: [정리 시작]을 누르면 새 구조로 만들어진다.
+  const oldInsights = !!results.insights && !(results.insights.body as { codes?: unknown }).codes;
+  const status = (kind: Kind): { status: Status; reason?: string } => {
+    const s = statusOf(kind, now);
+    return kind === "insights" && oldInsights && s.status === "fresh" ? { status: "stale", reason: "old" } : s;
+  };
   const steps = stepsFor(hypotheses.length > 0, AVAILABLE).map((kind) => ({ kind, status: status(kind).status, edited: results[kind]?.edited ?? false }));
   // 이미 만든 결과가 있는데 그 뒤로 인터뷰 목록이 바뀌었는가. added: 새 인터뷰가 있어요 / changed: 지웠거나 바뀌었어요 / false
   const change = results.insights ? interviewsChange(results.insights.source.interviews, now.interviews) : "same";

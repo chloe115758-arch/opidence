@@ -6,7 +6,7 @@ import { generate, loadPromptFor } from "@/lib/ai/generate";
 import { signedIn } from "@/lib/auth";
 import { failure, failureFromError } from "@/lib/failure";
 import { isProjectId } from "@/lib/project";
-import { KIND_LABEL, evidenceOf, hypothesesMark, idsOf, interviewsMark, isKind, mergeEdit, sourceFor, toBody, type Bodies, type Kind } from "@/lib/results";
+import { KIND_LABEL, evidenceOf, hypothesesMark, idsOf, interviewsMark, isKind, mergeEdit, pruneInsights, sourceFor, toBody, type Bodies, type Kind } from "@/lib/results";
 import { DAILY_RESULTS, editResult, getProject, getResults, loadForAnalysis, restoreResult, saveResult } from "@/lib/store";
 import { createClient } from "@/lib/supabase/server";
 
@@ -62,15 +62,23 @@ export async function runStep(project: string, kind: Kind): Promise<StepResult> 
   }
   const tokens = { input_tokens: response.inputTokens, output_tokens: response.outputTokens };
 
-  const body = toBody(kind, response.output, info.hypotheses);
-  if (!body) {
+  const parsed = toBody(kind, response.output, info.hypotheses);
+  if (!parsed) {
     await finish({ status: "format_error", ...tokens });
     return fromFailure(failure("format", { task: "analysis", dev, existing }));
   }
 
   // 원문 대조(기록용 통계). 화면도 그릴 때 같은 대조를 다시 한다.
   const utterances = transcripts.flatMap((t) => t.utterances);
-  const evidence = evidenceOf(idsOf(body), utterances);
+  // 묶기(코드 → 테마)는 AI가 준 번호를 코드 기준으로 세고, 통과하지 못한 번호를 저장하기 전에 뺀다(번호가 안 남은 코드는 버린다).
+  const codes = kind === "insights" ? (parsed as Bodies["insights"]).codes : undefined;
+  const evidence = evidenceOf(codes ? codes.flatMap((c) => c.ids) : idsOf(parsed), utterances);
+  const body = kind === "insights" ? pruneInsights(parsed as Bodies["insights"], utterances) : parsed;
+  if (kind === "insights" && (body as Bodies["insights"]).items.every((item) => item.ids.length === 0)) {
+    // 테마가 모두 근거를 잃었다: 보여 줄 것이 없으므로 형식 오류와 같이 다룬다(기존 결과는 그대로 둔다).
+    await finish({ status: "format_error", ...tokens, id_total: evidence.checked.length, id_verified: 0 });
+    return fromFailure(failure("format", { task: "analysis", dev, existing }));
+  }
   const dropped = evidence.checked.flatMap((c) => (c.status === "verified" ? [] : [{ id: c.id, reason: c.status }]));
 
   const now = { interviews: interviewsMark(transcripts.map((t) => ({ label: t.label, total: t.utterances.length }))), hypotheses: hypothesesMark(info.hypotheses), results };

@@ -15,13 +15,19 @@ const LABEL: Record<string, string> = {
   problem: "문제 정의", insights: "핵심 인사이트", proposals: "제안", limits: "한계", mvp: "MVP 추천 기능", nice: "하면 좋은 기능", items: "",
 };
 const HIDDEN = new Set(["ids", "support", "counter", "mixed", "text", "verdict"]);
-const STALE: Record<string, string> = { interviews: "인터뷰가 바뀌었어요.", hypotheses: "가설이 바뀌었어요.", upstream: "앞 단계의 결과가 바뀌었어요." };
+const STALE: Record<string, string> = {
+  interviews: "인터뷰가 바뀌었어요.",
+  hypotheses: "가설이 바뀌었어요.",
+  upstream: "앞 단계의 결과가 바뀌었어요.",
+  old: "코드 단계가 생기기 전에 만든 결과예요. 다시 만들면 발언마다 코드를 붙이고 테마로 모아요.",
+};
 
 type Json = string | number | Json[] | { [key: string]: Json };
 const isList = (v: Json): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
 // body의 모양을 따라 고치는 칸을 그린다. 글자는 입력칸, 글자 목록은 한 줄에 하나씩 쓰는 칸, 항목 목록은 항목마다 묶음.
-function Fields({ value, path, onChange, disabled }: { value: Json; path: string; onChange: (next: Json) => void; disabled: boolean }) {
+function Fields({ value, path, onChange, disabled, labels }: { value: Json; path: string; onChange: (next: Json) => void; disabled: boolean; labels: Record<string, string> }) {
+  const LABEL = labels;
   if (typeof value === "number") return null; // 숫자(행동 변수의 정도)는 고치지 않는다
   if (typeof value === "string" || isList(value)) {
     const key = path.split(".").pop()!;
@@ -53,7 +59,7 @@ function Fields({ value, path, onChange, disabled }: { value: Json; path: string
               <legend className="sr-only">{legend ?? `${i + 1}번째 항목`}</legend>
               {/* 가설 문장은 여기서 고치지 않는다(홈의 목적·가설 고치기에서 고친다) */}
               {typeof o.text === "string" && <b className="break-words">{o.text}</b>}
-              <Fields value={item} path={`${path}.${i}`} disabled={disabled} onChange={(next) => onChange(value.map((x, j) => (j === i ? next : x)))} />
+              <Fields value={item} path={`${path}.${i}`} disabled={disabled} labels={labels} onChange={(next) => onChange(value.map((x, j) => (j === i ? next : x)))} />
             </fieldset>
           );
         })}
@@ -83,10 +89,12 @@ function Fields({ value, path, onChange, disabled }: { value: Json; path: string
       )}
       {Object.entries(value)
         .filter(([k]) => !HIDDEN.has(k))
+        // DB(jsonb)는 열쇠 순서를 지키지 않는다. 테마(items)를 코드(codes)보다 먼저 보여 준다.
+        .sort(([x], [y]) => Number(y === "items") - Number(x === "items"))
         .map(([k, v]) => (
           <div key={k} className="flex min-w-0 flex-col gap-3.5">
             {Array.isArray(v) && !isList(v) && LABEL[k] && <b className="s13 muted">{LABEL[k]}</b>}
-            <Fields value={v} path={`${path}.${k}`} disabled={disabled} onChange={(next) => onChange({ ...value, [k]: next })} />
+            <Fields value={v} path={`${path}.${k}`} disabled={disabled} labels={labels} onChange={(next) => onChange({ ...value, [k]: next })} />
           </div>
         ))}
     </>
@@ -102,6 +110,8 @@ export function ResultBar({
   reason,
   title,
   hasPrevious,
+  labels,
+  note,
   children,
 }: {
   project: string;
@@ -112,6 +122,8 @@ export function ResultBar({
   reason?: string;
   title?: string; // 머리줄 왼쪽에 쓸 제목. 없으면 버튼만 오른쪽에 둔다
   hasPrevious?: boolean; // 다시 만들기 직전의 내용이 있는가(되돌리기)
+  labels?: Record<string, string>; // 고치는 칸의 이름을 이 결과에 맞게 바꾼다(예: title → 테마 이름)
+  note?: string; // 고치는 화면 맨 위의 안내
   children: ReactNode;
 }) {
   const [draft, setDraft] = useState<Json | null>(null); // null이 아니면 고치는 중
@@ -249,8 +261,8 @@ export function ResultBar({
             save();
           }}
         >
-          <span className="small muted">글자만 고칠 수 있어요. 근거로 붙은 인용은 원문 그대로라 바뀌지 않아요.</span>
-          <Fields value={draft} path={kind} disabled={saving} onChange={setDraft} />
+          <span className="small muted">{note ?? "글자만 고칠 수 있어요. 근거로 붙은 인용은 원문 그대로라 바뀌지 않아요."}</span>
+          <Fields value={draft} path={kind} disabled={saving} labels={{ ...LABEL, ...labels }} onChange={setDraft} />
         </form>
       ) : (
         children

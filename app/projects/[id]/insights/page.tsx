@@ -8,12 +8,13 @@ import { ResultBar } from "@/components/ResultBar";
 import { InsightListSkeleton } from "@/components/Skeletons";
 import { Banner } from "@/components/ui";
 import { getState } from "@/lib/pipeline";
-import { VERDICT_LABEL, outsideHypotheses, rankInsights, verdictOf, type Bodies } from "@/lib/results";
+import { VERDICT_LABEL, codebook, outsideHypotheses, rankInsights, verdictOf, type Bodies } from "@/lib/results";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> };
 const PILL = { agree: "p-agree", disagree: "p-disagree", unknown: "p-wait" } as const;
 
-// 인사이트: 가장 많이 나온 답변(참가자 수 순 Top 3) / 전체 묶음 / 가설별 판정.
+// 인사이트: 가장 많이 나온 답변(참가자 수 순 Top 3) / 전체 묶음 / 코드북 / 가설별 판정 / 가설 밖의 발견.
+// 묶기는 Thematic Analysis의 순서(코드 → 테마)를 따른다: 발언에 코드를 붙이고, 코드를 모아 테마를 만든다. 묶음 하나가 테마 하나다.
 // 제목은 바로 그리고, 로그인 세션과 주소(?tab=)를 읽는 부분은 Suspense 안에서 읽는다.
 export default function Insights({ params, searchParams }: Props) {
   return (
@@ -75,17 +76,47 @@ async function Body({ params, searchParams }: Props) {
   if (!results.insights)
     return <EmptyCard ill="group" title="아직 인사이트가 없어요" desc={`인터뷰 ${transcripts.length}건이 준비됐어요.`} extra={<Pipeline project={id} steps={steps} changed={changed} center />} />;
 
-  const tab = ["all", "hyp", "out"].includes((await searchParams).tab ?? "") ? (await searchParams).tab! : "top";
+  const tab = ["all", "codes", "hyp", "out"].includes((await searchParams).tab ?? "") ? (await searchParams).tab! : "top";
   const insights = results.insights.body as Bodies["insights"];
   const ranked = rankInsights(insights.items, utterances);
   const tabs = [
     ["top", "가장 많이 나온 답변"],
     ["all", `전체 묶음 ${insights.items.length}`],
+    ["codes", "코드북"],
     ["hyp", "가설별 판정"],
     ["out", "가설 밖의 발견"],
   ];
   const hypItems = (results.hypotheses?.body as Bodies["hypotheses"] | undefined)?.items;
-  const bar = { project: id, kind: "insights" as const, body: insights, edited: results.insights.edited, hasPrevious: results.insights.hasPrevious, ...status("insights") };
+  const bar = {
+    project: id,
+    kind: "insights" as const,
+    body: insights,
+    edited: results.insights.edited,
+    hasPrevious: results.insights.hasPrevious,
+    ...status("insights"),
+    // 고치는 칸의 이름. 코드 이름·테마 이름·테마 정의만 고칠 수 있다(번호와 코드의 소속은 바뀌지 않는다).
+    labels: { items: "테마", codes: "코드", title: "테마 이름", summary: "테마 정의", name: "코드 이름" },
+    note: "코드 이름, 테마 이름, 테마 정의를 고칠 수 있어요. 코드가 어느 테마에 속하는지와 근거 인용은 바뀌지 않아요.",
+  };
+  const codes = insights.codes; // 없으면 코드 단계가 생기기 전에 만든 결과다
+  // 테마(순번)에 속한 코드를 칩으로 보여 준다
+  const Chips = ({ theme }: { theme: number }) => {
+    const mine = (codes ?? []).filter((c) => c.theme === theme);
+    return mine.length === 0 ? null : (
+      <div className="flow" aria-label="이 테마에 속한 코드">
+        {mine.map((c, k) => (
+          <span key={k} className="chip" style={{ padding: "3px 10px", fontSize: 12 }}>
+            {c.name}
+          </span>
+        ))}
+      </div>
+    );
+  };
+  const reviewNote = codes && (
+    <Banner info>
+      <span className="s13">AI가 붙인 코드예요. 테마는 검토 후 확정해 주세요.</span>
+    </Banner>
+  );
 
   return (
     <>
@@ -105,7 +136,8 @@ async function Body({ params, searchParams }: Props) {
 
       {tab === "top" && (
         <ResultBar {...bar} status={changed ? "fresh" : bar.status}>
-          {ranked.slice(0, 3).map(({ item, evidence }, i) => (
+          {reviewNote}
+          {ranked.slice(0, 3).map(({ item, index, evidence }, i) => (
             <section key={i} className="card">
               <div className="row">
                 <span className="rank" style={{ fontSize: 22 }} aria-hidden="true">
@@ -116,6 +148,7 @@ async function Body({ params, searchParams }: Props) {
                 </h2>
               </div>
               {item.summary && <p className="m-0 break-words text-fg-2">{item.summary}</p>}
+              <Chips theme={index} />
               <Fold open={i === 0} summary={<EvidenceLine evidence={evidence} />}>
                 {evidence.checked.length === 0 ? <p className="m-0 text-fg-2">이 묶음에는 연결된 발언이 없어요.</p> : <Quotes project={id} evidence={evidence} max={5} />}
               </Fold>
@@ -127,9 +160,10 @@ async function Body({ params, searchParams }: Props) {
 
       {tab === "all" && (
         <ResultBar {...bar} status={changed ? "fresh" : bar.status}>
+          {reviewNote}
           <section className="card" style={{ gap: 0, padding: "8px 24px" }}>
             <div className="list">
-              {ranked.map(({ item, evidence }, i) => (
+              {ranked.map(({ item, index, evidence }, i) => (
                 <div key={i} style={{ padding: "12px 0" }}>
                   <Fold
                     summary={
@@ -143,6 +177,7 @@ async function Body({ params, searchParams }: Props) {
                     }
                   >
                     {item.summary && <p className="m-0 break-words text-fg-2">{item.summary}</p>}
+                    <Chips theme={index} />
                     <Quotes project={id} evidence={evidence} />
                   </Fold>
                 </div>
@@ -151,6 +186,47 @@ async function Body({ params, searchParams }: Props) {
           </section>
         </ResultBar>
       )}
+
+      {tab === "codes" &&
+        (!codes ? (
+          <EmptyCard
+            ill="group"
+            title="이 결과에는 코드가 없어요"
+            desc="코드 단계가 생기기 전에 만든 결과예요. 다시 정리하면 발언마다 코드를 붙이고, 코드를 모아 테마를 만들어요."
+            extra={<Pipeline project={id} steps={steps} changed={changed} center />}
+          />
+        ) : (
+          <ResultBar {...bar} status={changed ? "fresh" : bar.status}>
+            {reviewNote}
+            <section className="card" style={{ gap: 0, padding: "8px 24px" }}>
+              <div className="card-h" style={{ padding: "16px 0" }}>
+                <h2>코드 {codes.length}개</h2>
+                <span className="small muted">발언에 붙인 짧은 이름표예요. 말한 참가자가 많은 순서예요.</span>
+              </div>
+              <div className="list">
+                {codebook(insights, utterances).map(({ code, index, theme, evidence }) => (
+                  <div key={index} style={{ padding: "12px 0" }}>
+                    <Fold
+                      summary={
+                        <>
+                          <b className="break-words" style={{ flex: "1 1 200px", minWidth: 0 }}>
+                            {code.name}
+                          </b>
+                          <span className={`pill ${theme ? "p-done" : "p-wait"}`} style={{ whiteSpace: "normal", maxWidth: "100%" }}>
+                            {theme ?? "테마 없음"}
+                          </span>
+                          <span className="small muted flex-none">참가자 {evidence.participants.length}명</span>
+                        </>
+                      }
+                    >
+                      <Quotes project={id} evidence={evidence} />
+                    </Fold>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </ResultBar>
+        ))}
 
       {tab === "out" &&
         (!hypItems ? (

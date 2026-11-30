@@ -74,12 +74,20 @@ function mock(kind: Kind, { hypotheses, transcripts }: Input) {
     });
   if (kind === "insights")
     return {
-      clusters: [
-        { title: "(가짜) 한 참가자만 말한 이야기", summary: "가짜 응답이에요. 참가자 한 명의 발언만 담았어요.", utterance_ids: pick(0, 1) },
-        { title: "(가짜) 가장 많은 참가자가 말한 불편", summary: "가짜 응답이에요. 가장 많은 참가자의 발언을 담았어요.", utterance_ids: [...pick(0, 5), "Z-99"] },
-        { title: "(가짜) 여러 참가자가 바라는 것", summary: "가짜 응답이에요. 진행자 번호 하나가 섞여 있어요.", utterance_ids: [...pick(1, 3), mod] },
-        { title: "(가짜) 두 참가자가 겪은 일", summary: "가짜 응답이에요.", utterance_ids: pick(2, 2) },
-        { title: "(가짜) 근거가 하나도 없는 묶음", summary: "가짜 응답이에요. 번호가 모두 걸러져야 해요.", utterance_ids: ["Z-97", mod] },
+      // 코드 → 테마. 없는 번호(Z-99)와 진행자 번호를 섞어, 저장 전에 걸러지는지 본다. 6번 코드는 어느 테마에도 없다.
+      codes: [
+        { c: 1, name: "(가짜) 완료 표시가 늦게 뜸", utterance_ids: [...pick(0, 4), "Z-99"] },
+        { c: 2, name: "(가짜) 소리가 애매함", utterance_ids: pick(0, 2) },
+        { c: 3, name: "(가짜) 숫자가 실제와 다름", utterance_ids: [...pick(1, 3), mod] },
+        { c: 4, name: "(가짜) 헛걸음함", utterance_ids: pick(2, 2) },
+        { c: 5, name: "(가짜) 종류가 많아 헷갈림", utterance_ids: pick(0, 1) },
+        { c: 6, name: "(가짜) 어느 테마에도 없는 코드", utterance_ids: pick(1, 1) },
+        { c: 7, name: "(가짜) 진행자 발언뿐인 코드", utterance_ids: [mod] },
+      ],
+      themes: [
+        { title: "(가짜) 끝났는지 바로 알 수 없어 불안하다", definition: "가짜 응답이에요. 끝났는지 확인하지 못하는 경험이 들어가요. 동작 자체의 어려움은 빼요.", code_numbers: [1, 2] },
+        { title: "(가짜) 앱의 정보가 실제와 달라 헛걸음한다", definition: "가짜 응답이에요. 앱에 보이는 정보와 현장이 다른 경험이 들어가요.", code_numbers: [3, 4] },
+        { title: "(가짜) 처음 시작하기가 어렵다", definition: "가짜 응답이에요.", code_numbers: [5, 7] },
       ],
     };
   if (kind === "hypotheses")
