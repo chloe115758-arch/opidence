@@ -10,6 +10,7 @@ Supabase(Postgres). SQL은 `supabase/migrations/`에 있고, 구조를 바꾸면
 | `0004_search.sql` | pgvector 확장, 발언 임베딩 표, 비슷한 발언 찾기 함수, 검색 기록 표와 하루 30회 제한 | SQL Editor에서 직접 실행 (2026-11-23 실행, 확인 쿼리 통과) |
 | `0005_save_transcript.sql` | 전사본과 발언을 한 트랜잭션으로 저장하는 함수 | SQL Editor에서 직접 실행 (2026-11-23 실행, 확인 쿼리 통과) |
 | `0006_questions.sql` | 리서치 질문: `insights.kind`, `evidence.stance` 열, `replace_insights`가 두 값을 받도록 고침 | **실행하지 않는다.** 기존 함수를 고치는 내용이라 0007이 대신한다(두 열은 0007이 더한다) |
+| `0008_v2_results.sql` | v2: 결과 표 `project_results`, 만들기 기록 표 `result_runs`(하루 30회). **추가만** | 적용됨 (2026-11-30 확인 쿼리 7개 통과. 마이그레이션 기록 이름 `v2_results`) |
 | `0007_v2_projects.sql` | v2: `projects`, `hypotheses` 표, 기존 표의 `project_id` 열 4개와 `kind`·`stance` 열, 프로젝트판 함수 4개. **추가만** 하고 기존 것은 바꾸지 않는다 | 적용됨 (2026-11-30 확인 쿼리 1~6 통과) |
 
 ## 관계
@@ -279,3 +280,18 @@ v1 배포가 같은 DB를 쓰는 동안(12/1 발표 전)은 추가만 한다. �
 새 표 2개도 RLS가 켜져 있고 정책은 표마다 하나(`auth.uid() = owner_id`)다. `anon`은 권한이 없다.
 
 발표 전까지 남는 v1 제한: 전사본은 사용자당 10건, 참가자 라벨과 발언 ID는 프로젝트가 달라도 한 사용자 안에서 겹칠 수 없다. 근거가 같은 프로젝트의 발언인지는 서버 코드가 확인한다.
+
+## v2에서 더한 것 (0008): 결과
+
+| 표·열 | 설명 |
+| --- | --- |
+| `project_results` | 프로젝트별 결과. 종류(`kind`)마다 1행: `insights`(묶음), `hypotheses`(가설 판정), `persona_goal`·`persona_behavior`·`persona_jtbd`, `features`, `conclusion` |
+| `project_results.body` | 지금 보이는 내용(JSON). 인용 문장은 없고 발언 번호만 있다. 사람이 고치면 이 값이 바뀐다. 모양은 `lib/results.ts`의 `Bodies` |
+| `project_results.edited` | 사람이 고쳤는가. 다시 만들기 전에 확인 창을 띄울지 판단한다 |
+| `project_results.previous` | 다시 만들기 직전의 내용 1개(되돌리기) |
+| `project_results.source` | 무엇을 보고 만들었는가(인터뷰 목록, 가설, 앞 단계의 시각). 지금과 다르면 "다시 만들기 필요" |
+| `result_runs` | 결과를 만든 AI 호출 한 번 = 1행. `analysis_runs`와 같은 방식(넣을 때 하루 30회 제한, 끝난 기록은 고칠 수 없음, 삭제 권한 없음) |
+
+- v2는 `insights`·`evidence`·`analysis_runs` 표를 쓰지 않는다(v1 화면만 쓴다).
+- **v1과 다른 점**: `evidence` 표는 진행자 발언을 근거로 연결하면 DB가 거부한다. `project_results`는 JSON이라 DB가 막지 못하고 서버 코드가 막는다(`lib/results.ts`의 `evidenceOf`: 저장할 때와 화면에 그릴 때 원문과 대조). 수정 권한은 `body`·`edited`·`previous`·`source` 네 열뿐이고, 서버는 사람이 고친 내용에서 글자만 받는다(`mergeEdit`).
+- 근거 일치율: `select kind, id_verified, id_total from result_runs where status = 'ok' order by created_at desc;`
