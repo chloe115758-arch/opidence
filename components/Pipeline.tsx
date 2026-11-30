@@ -11,7 +11,8 @@ export type Step = { kind: Kind; status: Status; edited: boolean };
 // [정리 시작]: 묶기 → 가설 판정 → … 을 차례로 실행한다. 단계가 끝날 때마다 저장되므로 화면의 진행 현황이 단계마다 채워진다.
 // 한 단계가 실패하면 거기서 멈추고 그 단계부터 다시 시도할 수 있다. 창을 닫으면 멈추고, 저장된 단계는 남는다.
 // 낡은 결과를 자동으로 다시 만들지 않는다: 새 인터뷰가 있으면 알리기만 하고, 누르면 다시 정리한다(D-08).
-export function Pipeline({ project, steps, changed, center }: { project: string; steps: Step[]; changed: boolean; center?: boolean }) {
+// changed: 정리한 뒤로 인터뷰가 바뀌었는가. added(새 인터뷰가 올라옴), changed(지웠거나 바뀜), false
+export function Pipeline({ project, steps, changed, center }: { project: string; steps: Step[]; changed: "added" | "changed" | false; center?: boolean }) {
   const [current, setCurrent] = useState<Kind | null>(null);
   const [done, setDone] = useState<Kind[]>([]);
   const [failed, setFailed] = useState<{ kind: Kind; message: string; retry: boolean } | null>(null);
@@ -73,7 +74,7 @@ export function Pipeline({ project, steps, changed, center }: { project: string;
           {none
             ? `버튼 하나로 ${names} 순서로 끝까지 만들어요. 한 단계에 보통 15~30초 걸려요.`
             : changed
-              ? "새 인터뷰가 있어요. 다시 정리할까요? 지금 결과는 다시 정리하기 전까지 그대로 있어요."
+              ? `${changed === "added" ? "새 인터뷰가 있어요." : "인터뷰가 바뀌었어요."} 다시 정리할까요? 지금 결과는 다시 정리하기 전까지 그대로 있어요.`
               : fresh
                 ? "모두 최신이에요."
                 : "아직 만들지 않았거나 다시 만들어야 하는 단계가 있어요."}

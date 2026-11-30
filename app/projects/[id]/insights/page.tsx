@@ -8,7 +8,7 @@ import { ResultBar } from "@/components/ResultBar";
 import { InsightListSkeleton } from "@/components/Skeletons";
 import { Banner } from "@/components/ui";
 import { getState } from "@/lib/pipeline";
-import { VERDICT_LABEL, rankInsights, verdictOf, type Bodies } from "@/lib/results";
+import { VERDICT_LABEL, outsideHypotheses, rankInsights, verdictOf, type Bodies } from "@/lib/results";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> };
 const PILL = { agree: "p-agree", disagree: "p-disagree", unknown: "p-wait" } as const;
@@ -75,15 +75,17 @@ async function Body({ params, searchParams }: Props) {
   if (!results.insights)
     return <EmptyCard ill="group" title="아직 인사이트가 없어요" desc={`인터뷰 ${transcripts.length}건이 준비됐어요.`} extra={<Pipeline project={id} steps={steps} changed={changed} center />} />;
 
-  const tab = ["all", "hyp"].includes((await searchParams).tab ?? "") ? (await searchParams).tab! : "top";
+  const tab = ["all", "hyp", "out"].includes((await searchParams).tab ?? "") ? (await searchParams).tab! : "top";
   const insights = results.insights.body as Bodies["insights"];
   const ranked = rankInsights(insights.items, utterances);
   const tabs = [
     ["top", "가장 많이 나온 답변"],
     ["all", `전체 묶음 ${insights.items.length}`],
     ["hyp", "가설별 판정"],
+    ["out", "가설 밖의 발견"],
   ];
-  const bar = { project: id, kind: "insights" as const, body: insights, edited: results.insights.edited, ...status("insights") };
+  const hypItems = (results.hypotheses?.body as Bodies["hypotheses"] | undefined)?.items;
+  const bar = { project: id, kind: "insights" as const, body: insights, edited: results.insights.edited, hasPrevious: results.insights.hasPrevious, ...status("insights") };
 
   return (
     <>
@@ -99,10 +101,6 @@ async function Body({ params, searchParams }: Props) {
             {label}
           </Link>
         ))}
-        {/* 가설 밖의 발견은 아직 만들지 않았다 */}
-        <button type="button" className="chip" disabled title="가설 밖의 발견은 준비 중이에요">
-          가설 밖의 발견
-        </button>
       </div>
 
       {tab === "top" && (
@@ -154,6 +152,66 @@ async function Body({ params, searchParams }: Props) {
         </ResultBar>
       )}
 
+      {tab === "out" &&
+        (!hypItems ? (
+          <EmptyCard ill="group" title="가설 판정이 있어야 볼 수 있어요" desc="가설의 근거로 쓰이지 않은 이야기를 따로 모아 보여 주는 곳이에요. 가설이 없으면 모든 이야기가 전체 묶음에 있어요.">
+            <Link href={`${base}/insights?tab=all`} className="btn sec">
+              전체 묶음 보기
+            </Link>
+          </EmptyCard>
+        ) : (
+          (() => {
+            // AI를 새로 부르지 않는다: 묶음의 근거가 어느 가설의 근거와도 겹치지 않는지만 본다(lib/results.ts).
+            const out = outsideHypotheses(insights.items, hypItems, utterances);
+            const Row = ({ r }: { r: (typeof out.many)[number] }) => (
+              <div style={{ padding: "12px 0" }}>
+                <Fold
+                  summary={
+                    <>
+                      <span className="grow break-words">{r.item.title}</span>
+                      <span className="small muted">참가자 {r.evidence.participants.length}명 ({r.evidence.participants.join(", ")})</span>
+                    </>
+                  }
+                >
+                  {r.item.summary && <p className="m-0 break-words text-fg-2">{r.item.summary}</p>}
+                  <Quotes project={id} evidence={r.evidence} />
+                </Fold>
+              </div>
+            );
+            return (
+              <>
+                <section className="card">
+                  <div className="card-h">
+                    <h2>가설 밖의 발견 {out.many.length}개</h2>
+                  </div>
+                  {out.many.length === 0 ? (
+                    <span className="s13 muted">가설과 상관없이 여러 명이 말한 이야기는 찾지 못했어요.</span>
+                  ) : (
+                    <div className="list">
+                      {out.many.map((r) => (
+                        <Row key={r.index} r={r} />
+                      ))}
+                    </div>
+                  )}
+                </section>
+                {out.single.length > 0 && (
+                  <section className="card">
+                    <div className="card-h">
+                      <h2>한 명만 말한 이야기 {out.single.length}개</h2>
+                    </div>
+                    <div className="list">
+                      {out.single.map((r) => (
+                        <Row key={r.index} r={r} />
+                      ))}
+                    </div>
+                  </section>
+                )}
+                <span className="small muted">어느 가설의 근거로도 쓰이지 않은 발언으로만 된 묶음이에요. 제목과 요약은 전체 묶음에서 고칠 수 있어요.</span>
+              </>
+            );
+          })()
+        ))}
+
       {tab === "hyp" &&
         (hypotheses.length === 0 ? (
           <EmptyCard ill="logo" title="판정할 가설이 없어요" desc="가설은 인터뷰 전에 예상한 것이라 AI가 만들지 않아요. 홈에서 가설을 쓰면 가설마다 지지하는 말과 반대되는 말을 찾아 판정해 드려요.">
@@ -164,7 +222,7 @@ async function Body({ params, searchParams }: Props) {
         ) : !results.hypotheses ? (
           <EmptyCard ill="logo" title="아직 가설을 판정하지 않았어요" desc={`가설 ${hypotheses.length}개가 준비됐어요.`} extra={<Pipeline project={id} steps={steps} changed={changed} center />} />
         ) : (
-          <ResultBar project={id} kind="hypotheses" body={results.hypotheses.body} edited={results.hypotheses.edited} {...status("hypotheses")}>
+          <ResultBar project={id} kind="hypotheses" body={results.hypotheses.body} edited={results.hypotheses.edited} hasPrevious={results.hypotheses.hasPrevious} {...status("hypotheses")}>
             {(results.hypotheses.body as Bodies["hypotheses"]).items.map((item, i) => {
               const v = verdictOf(item, utterances);
               return (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition, type ReactNode } from "react";
-import { runStep, saveEdit } from "@/app/projects/[id]/actions";
+import { restorePrevious, runStep, saveEdit } from "@/app/projects/[id]/actions";
 import { networkFailure } from "@/lib/network-failure";
 import { KIND_OBJECT, VERDICT_LABEL, type Kind, type Status } from "@/lib/results";
 import { Banner, Button, toast } from "./ui";
@@ -11,17 +11,18 @@ import { Banner, Button, toast } from "./ui";
 // 고칠 수 있는 것은 글자뿐이다(서버도 글자만 받는다). 발언 번호와 인용은 고칠 수 없다. 가설 판정 값만 예외다.
 
 const LABEL: Record<string, string> = {
-  title: "제목", summary: "요약", name: "이름", goals: "목표", pains: "불편", behaviors: "행동", reason: "이유",
+  label: "항목", title: "제목", summary: "요약", name: "이름", goals: "목표", pains: "불편", behaviors: "행동", reason: "이유",
   problem: "문제 정의", insights: "핵심 인사이트", proposals: "제안", limits: "한계", mvp: "MVP 추천 기능", nice: "하면 좋은 기능", items: "",
 };
 const HIDDEN = new Set(["ids", "support", "counter", "mixed", "text", "verdict"]);
 const STALE: Record<string, string> = { interviews: "인터뷰가 바뀌었어요.", hypotheses: "가설이 바뀌었어요.", upstream: "앞 단계의 결과가 바뀌었어요." };
 
-type Json = string | Json[] | { [key: string]: Json };
+type Json = string | number | Json[] | { [key: string]: Json };
 const isList = (v: Json): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
 // body의 모양을 따라 고치는 칸을 그린다. 글자는 입력칸, 글자 목록은 한 줄에 하나씩 쓰는 칸, 항목 목록은 항목마다 묶음.
 function Fields({ value, path, onChange, disabled }: { value: Json; path: string; onChange: (next: Json) => void; disabled: boolean }) {
+  if (typeof value === "number") return null; // 숫자(행동 변수의 정도)는 고치지 않는다
   if (typeof value === "string" || isList(value)) {
     const key = path.split(".").pop()!;
     const list = isList(value);
@@ -100,6 +101,7 @@ export function ResultBar({
   status,
   reason,
   title,
+  hasPrevious,
   children,
 }: {
   project: string;
@@ -109,6 +111,7 @@ export function ResultBar({
   status: Status;
   reason?: string;
   title?: string; // 머리줄 왼쪽에 쓸 제목. 없으면 버튼만 오른쪽에 둔다
+  hasPrevious?: boolean; // 다시 만들기 직전의 내용이 있는가(되돌리기)
   children: ReactNode;
 }) {
   const [draft, setDraft] = useState<Json | null>(null); // null이 아니면 고치는 중
@@ -143,6 +146,14 @@ export function ResultBar({
   const remake = () => {
     if (edited && !window.confirm(`직접 고친 내용이 있어요. 다시 만들면 고친 내용이 사라지고 AI가 새로 만들어요. ${name} 다시 만들까요?`)) return;
     make();
+  };
+  const restore = () => {
+    if (!window.confirm("다시 만들기 직전의 내용으로 되돌려요. 지금 내용은 한 번 더 되돌리면 돌아와요. 되돌릴까요?")) return;
+    startSaving(async () => {
+      const failed = await restorePrevious(project, kind).catch(() => "연결이 끊겨서 되돌리지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.");
+      if (failed) setProblem({ message: failed, retry: false });
+      else toast("이전 내용으로 되돌렸어요");
+    });
   };
   const save = () => {
     setProblem(null);
@@ -197,6 +208,11 @@ export function ResultBar({
                   "다시 만들기"
                 )}
               </button>
+              {hasPrevious && (
+                <button type="button" className="link tap" disabled={making || saving} onClick={restore}>
+                  이전으로 되돌리기
+                </button>
+              )}
               <button type="button" className="link tap" disabled={making} onClick={() => setDraft(structuredClone(body) as Json)}>
                 수정
               </button>

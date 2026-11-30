@@ -33,7 +33,7 @@ export function buildInput(kind: Kind, { purpose, hypotheses, transcripts, resul
   const base = formatTranscripts(transcripts);
   if (kind === "insights") return base;
   if (kind === "hypotheses") return base + tag("가설", numbered);
-  if (kind === "persona_goal") return base + tag("인사이트", insights);
+  if (kind === "persona_goal" || kind === "persona_behavior" || kind === "persona_jtbd") return base + tag("인사이트", insights);
   if (kind === "features") return base + tag("인사이트", insights) + tag("페르소나", personas);
   const verdicts = (body(results, "hypotheses")?.items ?? []).map((h, i) => `${i + 1}. ${h.text} → ${VERDICT_LABEL[verdictOf(h, utterances).verdict]}. ${h.summary}`).join("\n");
   const mvp = (body(results, "features")?.mvp ?? []).map((f, i) => `${i + 1}. ${f.title} — ${f.reason}`).join("\n");
@@ -41,7 +41,11 @@ export function buildInput(kind: Kind, { purpose, hypotheses, transcripts, resul
 }
 
 export async function generate(kind: Kind, config: { apiKey: string; model: string }, promptText: string, input: Input) {
-  if (mocking()) return { output: mock(kind, input) as unknown, inputTokens: null, outputTokens: null };
+  if (mocking()) {
+    // 개발용: MOCK_FAIL=persona_goal처럼 주면 그 단계의 호출이 실패한 것처럼 군다(중간에 멈추고 다시 시도하는 길을 확인한다).
+    if (process.env.MOCK_FAIL === kind) throw Object.assign(new Error("mock failure"), { status: 503 });
+    return { output: mock(kind, input) as unknown, inputTokens: null, outputTokens: null };
+  }
   const llm = new ChatOpenAI({ apiKey: config.apiKey, model: config.model, timeout: 120_000, maxRetries: 1 });
   const { raw, parsed } = await llm
     .withStructuredOutput(FORMAT[kind], { name: kind, method: "jsonSchema", strict: true, includeRaw: true })
@@ -107,6 +111,24 @@ function mock(kind: Kind, { hypotheses, transcripts }: Input) {
         { title: "(가짜) 근거가 약한 기능", reason: "가짜 응답이에요. 한 명만 말했어요.", utterance_ids: pick(0, 1) },
         { title: "(가짜) 근거가 없는 기능", reason: "가짜 응답이에요. 번호가 걸러져야 해요.", utterance_ids: ["Z-96"] },
       ],
+    };
+  if (kind === "persona_behavior")
+    return {
+      personas: ["(가짜) 매일 확인하는 사람", "(가짜) 가끔 쓰는 사람"].map((name, i) => ({
+        name,
+        summary: "가짜 응답이에요. 이 사람의 행동을 한 문장으로 써요.",
+        scales: [
+          { label: "이용 빈도", level: i === 0 ? 5 : 2 },
+          { label: "앱에 기대는 정도", level: i === 0 ? 4 : 2 },
+          { label: "미리 확인하는 정도", level: i === 0 ? 5 : 1 },
+        ],
+        behaviors: ["나가기 전에 앱을 확인한다"],
+        utterance_ids: pick(i * 2, 3),
+      })),
+    };
+  if (kind === "persona_jtbd")
+    return {
+      jobs: ["(가짜) 시간에 쫓길 때", "(가짜) 처음 써 볼 때"].map((situation, i) => ({ situation, story: "(가짜) ~할 때, 나는 ~하고 싶다. 그래서 ~할 수 있다.", utterance_ids: [...pick(i, 2), ...(i === 1 ? ["Z-94"] : [])] })),
     };
   return {
     problem: "(가짜) 누가, 어떤 상황에서, 무엇 때문에 어려움을 겪는지 쓰는 문제 정의 문장이에요.",

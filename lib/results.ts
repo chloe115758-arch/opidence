@@ -7,11 +7,19 @@ import type { Utterance } from "./types";
 
 // [정리 시작]이 실행하는 순서다. 가설 판정은 가설이 있을 때만 한다.
 export const KINDS = ["insights", "hypotheses", "persona_goal", "features", "conclusion"] as const;
-export type Kind = (typeof KINDS)[number];
-export const isKind = (v: unknown): v is Kind => KINDS.includes(v as Kind);
-export const KIND_LABEL: Record<Kind, string> = { insights: "인사이트", hypotheses: "가설 판정", persona_goal: "페르소나", features: "기능 도출", conclusion: "결론" };
+// [정리 시작]에 들어가지 않고 그 화면에서 따로 만드는 결과(페르소나의 다른 두 방법).
+export const EXTRA_KINDS = ["persona_behavior", "persona_jtbd"] as const;
+export type Kind = (typeof KINDS)[number] | (typeof EXTRA_KINDS)[number];
+export const isKind = (v: unknown): v is Kind => ([...KINDS, ...EXTRA_KINDS] as unknown[]).includes(v);
+export const KIND_LABEL: Record<Kind, string> = {
+  insights: "인사이트", hypotheses: "가설 판정", persona_goal: "페르소나", features: "기능 도출", conclusion: "결론",
+  persona_behavior: "행동 변수 페르소나", persona_jtbd: "JTBD",
+};
 // 문장에 넣을 때 쓰는 "~을/를" 붙인 이름
-export const KIND_OBJECT: Record<Kind, string> = { insights: "인사이트를", hypotheses: "가설 판정을", persona_goal: "페르소나를", features: "기능 도출을", conclusion: "결론을" };
+export const KIND_OBJECT: Record<Kind, string> = {
+  insights: "인사이트를", hypotheses: "가설 판정을", persona_goal: "페르소나를", features: "기능 도출을", conclusion: "결론을",
+  persona_behavior: "행동 변수 페르소나를", persona_jtbd: "JTBD를",
+};
 // 프롬프트 파일(prompts/)과 쓰는 버전. 고칠 때는 파일에 새 버전을 더하고 여기 숫자를 바꾼다.
 export const PROMPT: Record<Kind, { file: string; version: string }> = {
   insights: { file: "묶음.md", version: "v1" },
@@ -19,6 +27,8 @@ export const PROMPT: Record<Kind, { file: string; version: string }> = {
   persona_goal: { file: "페르소나.md", version: "v1" },
   features: { file: "기능.md", version: "v1" },
   conclusion: { file: "결론.md", version: "v1" },
+  persona_behavior: { file: "페르소나-행동.md", version: "v1" },
+  persona_jtbd: { file: "페르소나-JTBD.md", version: "v1" },
 };
 
 export type Verdict = "agree" | "disagree" | "unknown";
@@ -27,12 +37,16 @@ export type InsightItem = { title: string; summary: string; ids: string[] };
 export type HypothesisItem = { text: string; summary: string; support: string[]; counter: string[]; mixed: string[]; verdict?: Verdict };
 export type PersonaItem = { name: string; summary: string; goals: string[]; pains: string[]; behaviors: string[]; ids: string[] };
 export type FeatureItem = { title: string; reason: string; ids: string[] };
+// 행동 변수: 행동의 정도(1~5)로 사람을 나눈다. level은 사람이 고치지 않는다(글자만 고친다).
+export type BehaviorItem = { name: string; summary: string; scales: { label: string; level: number }[]; behaviors: string[]; ids: string[] };
 export type Bodies = {
   insights: { items: InsightItem[] };
   hypotheses: { items: HypothesisItem[] };
   persona_goal: { items: PersonaItem[] };
   features: { mvp: FeatureItem[]; nice: FeatureItem[] };
   conclusion: { problem: string; insights: string[]; proposals: string[]; limits: string[]; ids: string[] };
+  persona_behavior: { items: BehaviorItem[] };
+  persona_jtbd: { items: InsightItem[] }; // title: 상황, summary: 잡 스토리 한 문장
 };
 
 // ───────────── AI에게 요구하는 응답 형식 (인용 문장을 담을 자리가 없다: 발언 번호만 받는다) ─────────────
@@ -47,6 +61,10 @@ export const FORMAT = {
     nice: z.array(z.object({ title: z.string(), reason: z.string(), utterance_ids: idList })).max(5),
   }),
   conclusion: z.object({ problem: z.string(), insights: strList, proposals: strList, limits: strList, utterance_ids: idList }),
+  persona_behavior: z.object({
+    personas: z.array(z.object({ name: z.string(), summary: z.string(), scales: z.array(z.object({ label: z.string(), level: z.number().int() })), behaviors: strList, utterance_ids: idList })).max(3),
+  }),
+  persona_jtbd: z.object({ jobs: z.array(z.object({ situation: z.string(), story: z.string(), utterance_ids: idList })).max(4) }),
 } satisfies Record<Kind, z.ZodType>;
 
 // ───────────── 받은 응답을 저장할 모양으로 (틀리면 null: 고쳐 쓰지 않고 버린다. 길이만 잘라 맞춘다) ─────────────
@@ -87,6 +105,22 @@ export function toBody<K extends Kind>(kind: K, raw: unknown, hypotheses: string
     const mvp = f.mvp.map(feature).filter((x) => x.title);
     return mvp.length ? done({ mvp, nice: f.nice.map(feature).filter((x) => x.title) }) : null;
   }
+  if (kind === "persona_behavior") {
+    const items = (d as z.infer<typeof FORMAT.persona_behavior>).personas
+      .map((p) => ({
+        name: txt(p.name, 60),
+        summary: txt(p.summary, 300),
+        scales: p.scales.map((s) => ({ label: txt(s.label, 30), level: Math.min(5, Math.max(1, Math.round(s.level))) })).filter((s) => s.label).slice(0, 5),
+        behaviors: lines(p.behaviors),
+        ids: ids(p.utterance_ids),
+      }))
+      .filter((p) => p.name);
+    return items.length ? done({ items }) : null;
+  }
+  if (kind === "persona_jtbd") {
+    const items = (d as z.infer<typeof FORMAT.persona_jtbd>).jobs.map((j) => ({ title: txt(j.situation, 200), summary: txt(j.story, 500), ids: ids(j.utterance_ids) })).filter((j) => j.title && j.summary);
+    return items.length ? done({ items }) : null;
+  }
   const c = d as z.infer<typeof FORMAT.conclusion>;
   const problem = txt(c.problem, 500);
   return problem ? done({ problem, insights: lines(c.insights), proposals: lines(c.proposals), limits: lines(c.limits), ids: ids(c.utterance_ids) }) : null;
@@ -126,10 +160,13 @@ export function verdictOf(item: HypothesisItem, utterances: Utterance[]): { verd
 
 // ───────────── 낡았는지(D-08, D-09): 만들 때 본 것(source)과 지금을 비교한다. 자동으로 다시 만들지 않고 표시만 한다 ─────────────
 export type Source = { interviews?: string; hypotheses?: string; deps?: Partial<Record<Kind, string>> };
-export type Stored = { body: unknown; edited: boolean; source: Source; updatedAt: string };
+export type Stored = { body: unknown; edited: boolean; source: Source; updatedAt: string; hasPrevious?: boolean };
 export type Results = Partial<Record<Kind, Stored>>;
 // 앞 단계가 바뀌면(다시 만들거나 사람이 고치면) 뒤 단계가 낡는다. 인터뷰가 바뀌면 전부 낡는다.
-export const DEPS: Record<Kind, Kind[]> = { insights: [], hypotheses: [], persona_goal: ["insights"], features: ["insights", "persona_goal"], conclusion: ["insights", "hypotheses", "features"] };
+export const DEPS: Record<Kind, Kind[]> = {
+  insights: [], hypotheses: [], persona_goal: ["insights"], features: ["insights", "persona_goal"], conclusion: ["insights", "hypotheses", "features"],
+  persona_behavior: ["insights"], persona_jtbd: ["insights"],
+};
 const USES_HYPOTHESES: Kind[] = ["hypotheses", "conclusion"];
 export type Now = { interviews: string; hypotheses: string; results: Results };
 
@@ -158,6 +195,22 @@ export function statusOf(kind: Kind, now: Now): { status: Status; reason?: "inte
 
 // [정리 시작]이 돌 단계. 가설이 없으면 가설 판정을 건너뛴다. available은 지금 만들 수 있는 종류(아직 화면이 없는 단계는 뺀다).
 export const stepsFor = (hasHypotheses: boolean, available: readonly Kind[] = KINDS): Kind[] => KINDS.filter((k) => available.includes(k) && (k !== "hypotheses" || hasHypotheses));
+
+// 인터뷰가 어떻게 바뀌었나: 만들 때 본 목록(stored)과 지금(now)을 비교한다. added면 "새 인터뷰가 있어요", changed면 지웠거나 바뀐 것.
+export function interviewsChange(stored: string | undefined, now: string): "same" | "added" | "changed" {
+  if (stored === undefined || stored === now) return "same";
+  const before = new Set(stored.split(",").filter(Boolean));
+  const after = now.split(",").filter(Boolean);
+  return [...before].every((x) => after.includes(x)) && after.length > before.size ? "added" : "changed";
+}
+
+// 가설 밖의 발견: 어느 가설의 근거(지지·반대·섞인 말)로도 쓰이지 않은 발언만으로 된 묶음. AI를 새로 부르지 않고 번호가 겹치는지만 본다.
+// many는 여러 명이 말한 것, single은 한 명만 말한 이야기.
+export function outsideHypotheses(items: InsightItem[], hypotheses: HypothesisItem[], utterances: Utterance[]) {
+  const used = new Set(hypotheses.flatMap((h) => [...h.support, ...h.counter, ...h.mixed]));
+  const outside = rankInsights(items, utterances).filter((r) => r.evidence.verified.length > 0 && r.evidence.verified.every((v) => !used.has(v.id)));
+  return { many: outside.filter((r) => r.evidence.participants.length >= 2), single: outside.filter((r) => r.evidence.participants.length === 1) };
+}
 
 // ───────────── 사람이 고친 내용 받기: 글자만 받는다. 발언 번호와 가설 문장은 화면이 보낸 값을 쓰지 않는다 ─────────────
 const KEEP = new Set([...ID_KEYS, "text"]); // text는 프로젝트의 가설 문장이다(가설 고치기 화면에서만 바꾼다)

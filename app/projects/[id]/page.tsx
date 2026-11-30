@@ -137,7 +137,7 @@ async function Body({ params }: { params: Params }) {
           <h2>진행 현황</h2>
           {redo && (
             <span className="s13" style={{ color: "var(--warn)", fontWeight: 600 }}>
-              {changed ? "새 인터뷰가 있어 다시 만들 단계가 있어요" : hypReason ? "가설이 바뀌어 다시 만들 단계가 있어요" : "다시 만들 단계가 있어요"}
+              {changed === "added" ? "새 인터뷰가 있어 다시 만들 단계가 있어요" : changed ? "인터뷰가 바뀌어 다시 만들 단계가 있어요" : hypReason ? "가설이 바뀌어 다시 만들 단계가 있어요" : "다시 만들 단계가 있어요"}
             </span>
           )}
         </div>

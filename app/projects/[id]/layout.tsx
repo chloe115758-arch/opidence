@@ -4,6 +4,9 @@ import { Suspense } from "react";
 import { Sidebar } from "@/components/Sidebar";
 import { getProject } from "@/lib/data";
 
+// 이 아래 화면의 서버 액션(AI 호출 한 단계)이 쓸 수 있는 최대 시간(초). AI 호출의 제한 시간(120초, lib/ai/generate.ts)에 맞춘다.
+export const maxDuration = 150;
+
 // 프로젝트 화면의 틀: 왼쪽 사이드바 240px(프로젝트 이름 + 메뉴 8개) + 본문(최대 1160px). 960px 이하에서는 사이드바가 위쪽 가로 메뉴가 된다(globals.css).
 export default function ProjectLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   return (

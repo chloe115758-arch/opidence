@@ -6,8 +6,8 @@ import { generate, loadPromptFor } from "@/lib/ai/generate";
 import { signedIn } from "@/lib/auth";
 import { failure, failureFromError } from "@/lib/failure";
 import { isProjectId } from "@/lib/project";
-import { KIND_LABEL, evidenceOf, hypothesesMark, idsOf, interviewsMark, isKind, mergeEdit, sourceFor, toBody, type Kind } from "@/lib/results";
-import { DAILY_RESULTS, editResult, getProject, getResults, loadForAnalysis, saveResult } from "@/lib/store";
+import { KIND_LABEL, evidenceOf, hypothesesMark, idsOf, interviewsMark, isKind, mergeEdit, sourceFor, toBody, type Bodies, type Kind } from "@/lib/results";
+import { DAILY_RESULTS, editResult, getProject, getResults, loadForAnalysis, restoreResult, saveResult } from "@/lib/store";
 import { createClient } from "@/lib/supabase/server";
 
 // 성공하면 { ok: true }. 실패하면 사용자에게 보여 줄 문구와, 다시 해서 풀릴 수 있는 실패인지(retry).
@@ -95,4 +95,40 @@ export async function saveEdit(project: string, kind: Kind, sent: unknown): Prom
   if (!(await editResult(db, project, kind, mergeEdit(stored.body, sent)))) return failed;
   revalidatePath(`/projects/${project}`, "layout");
   return null;
+}
+
+// 다시 만들기 직전의 내용으로 되돌린다(D-08: 바로 이전 버전 1개).
+export async function restorePrevious(project: string, kind: Kind): Promise<string | null> {
+  const db = await createClient();
+  if (!isProjectId(project) || !isKind(kind) || !(await signedIn(db)) || !(await restoreResult(db, project, kind))) return "되돌리지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+  revalidatePath(`/projects/${project}`, "layout");
+  return null;
+}
+
+// 기능 도출의 사람 손질: MVP 순서 바꾸기(dir -1은 위로, 1은 아래로)와 하면 좋은 기능 직접 추가. 직접 추가한 기능은 근거가 없다(발언 번호를 받지 않는다).
+async function changeFeatures(project: string, change: (f: Bodies["features"]) => Bodies["features"] | null): Promise<string | null> {
+  const failed = "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+  const db = await createClient();
+  if (!isProjectId(project) || !(await signedIn(db))) return failed;
+  const stored = (await getResults(db, project)).features;
+  const next = stored && change(stored.body as Bodies["features"]);
+  if (!next || !(await editResult(db, project, "features", next))) return failed;
+  revalidatePath(`/projects/${project}`, "layout");
+  return null;
+}
+
+export async function moveFeature(project: string, index: number, dir: -1 | 1): Promise<string | null> {
+  return changeFeatures(project, (f) => {
+    const to = index + dir;
+    if (!Number.isInteger(index) || (dir !== -1 && dir !== 1) || index < 0 || to < 0 || index >= f.mvp.length || to >= f.mvp.length) return null;
+    const mvp = [...f.mvp];
+    [mvp[index], mvp[to]] = [mvp[to], mvp[index]];
+    return { ...f, mvp };
+  });
+}
+
+export async function addFeature(project: string, title: unknown): Promise<string | null> {
+  const name = typeof title === "string" ? title.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+  if (!name) return "추가할 기능을 써 주세요.";
+  return changeFeatures(project, (f) => (f.nice.length >= 10 ? null : { ...f, nice: [...f.nice, { title: name, reason: "직접 추가했어요.", ids: [] }] }));
 }

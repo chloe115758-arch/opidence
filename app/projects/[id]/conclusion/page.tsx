@@ -64,7 +64,7 @@ async function Body({ params }: { params: Params }) {
   const evidence = evidenceOf(c.ids, state.utterances);
 
   return (
-    <ResultBar project={id} kind="conclusion" body={stored.body} edited={stored.edited} {...state.status("conclusion")}>
+    <ResultBar project={id} kind="conclusion" body={stored.body} edited={stored.edited} hasPrevious={stored.hasPrevious} {...state.status("conclusion")}>
       <section className="card">
         <div className="card-h">
           <h2>문제 정의</h2>

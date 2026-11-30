@@ -305,10 +305,10 @@ export const DAILY_RESULTS = 30; // DB 트리거 result_runs_limit와 같다
 // 프로젝트의 결과 전부. 종류마다 1행이다.
 export async function getResults(db: SupabaseClient, project: string): Promise<Results> {
   if (!(await signedIn(db))) return {};
-  const { data, error } = await db.from("project_results").select("kind, body, edited, source, updated_at").eq("project_id", project);
+  const { data, error } = await db.from("project_results").select("kind, body, edited, source, updated_at, previous").eq("project_id", project);
   if (error) throw new Error(`결과를 불러오지 못했습니다(${error.code}).`);
   const out: Results = {};
-  for (const r of data) if (isKind(r.kind)) out[r.kind] = { body: r.body, edited: r.edited, source: (r.source ?? {}) as Source, updatedAt: r.updated_at };
+  for (const r of data) if (isKind(r.kind)) out[r.kind] = { body: r.body, edited: r.edited, source: (r.source ?? {}) as Source, updatedAt: r.updated_at, hasPrevious: r.previous !== null };
   return out;
 }
 
@@ -327,4 +327,14 @@ export async function editResult(db: SupabaseClient, project: string, kind: Kind
   const { data, error } = await db.from("project_results").update({ body, edited: true }).eq("project_id", project).eq("kind", kind).select("id");
   if (error) console.error("결과 수정 실패:", error.code, error.message);
   return !error && data.length === 1;
+}
+
+// 다시 만들기 직전의 내용으로 되돌린다(지금 내용과 서로 바꾼다. 한 번 더 누르면 다시 돌아온다). 되돌릴 것이 없으면 false.
+export async function restoreResult(db: SupabaseClient, project: string, kind: Kind): Promise<boolean> {
+  const { data, error } = await db.from("project_results").select("id, body, previous").eq("project_id", project).eq("kind", kind).maybeSingle();
+  if (error || !data?.previous) return false;
+  // 되돌린 내용은 다시 정리할 때 확인 없이 덮어쓰지 않도록 "고친 내용"으로 표시한다
+  const { error: failed } = await db.from("project_results").update({ body: data.previous, previous: data.body, edited: true }).eq("id", data.id);
+  if (failed) console.error("결과 되돌리기 실패:", failed.code, failed.message);
+  return !failed;
 }
