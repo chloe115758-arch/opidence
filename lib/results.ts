@@ -288,3 +288,27 @@ export function mergeEdit(stored: unknown, sent: unknown, key = ""): unknown {
 
 // 지금 만들 수 있는 단계. 화면이 생기는 대로 더한다([정리 시작]은 이 안에서만 돈다).
 export const AVAILABLE: Kind[] = ["insights", "hypotheses", "persona_goal", "features", "conclusion"];
+
+// ───────────── [정리 시작]의 순서와 걸리는 시간 ─────────────
+// 서로의 결과를 재료로 쓰지 않는 단계는 한 묶음(stage)으로 동시에 돌린다. 재료 관계는 DEPS다.
+// 지금은 묶기(인사이트)와 가설 판정만 함께 돈다: 둘 다 전사본만 본다. 페르소나는 인사이트를, 기능은 페르소나를, 결론은 기능을 재료로 써서 차례로 돈다.
+// 한 단계의 결과는 혼자 돌 때와 같다(보내는 자료가 같다).
+export function toStages(kinds: Kind[]): Kind[][] {
+  const stages: Kind[][] = [];
+  for (const kind of kinds) {
+    const last = stages.at(-1);
+    if (last && !DEPS[kind].some((d) => last.includes(d))) last.push(kind);
+    else stages.push([kind]);
+  }
+  return stages;
+}
+
+// 단계마다 걸리는 시간(초)의 어림값. 2026-11-30에 샘플 8건으로 실제 호출을 한 번씩 재서 정했다(안내 문구용. 인터뷰가 많으면 더 걸린다).
+export const SECONDS: Record<Kind, number> = { insights: 45, hypotheses: 20, persona_goal: 15, features: 20, conclusion: 12, persona_behavior: 20, persona_jtbd: 15 };
+// 함께 도는 단계는 가장 긴 것만 센다.
+export const estimateSeconds = (kinds: Kind[]) => toStages(kinds).reduce((sum, stage) => sum + Math.max(...stage.map((k) => SECONDS[k])), 0);
+// "약 1분 30초"처럼 30초 단위로 올려 말한다.
+export function aboutTime(seconds: number): string {
+  const s = Math.max(30, Math.ceil(seconds / 30) * 30);
+  return `약 ${s >= 60 ? `${Math.floor(s / 60)}분` : ""}${s % 60 ? `${s >= 60 ? " " : ""}${s % 60}초` : ""}`;
+}

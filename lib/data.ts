@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { embedConfig } from "./ai/embed";
+import { signedIn } from "./auth";
 import { getProject as readProject, getResults as readResults, getTranscript, loadForAnalysis, lastAnalysisAt, listInsights, listProjects, listTranscripts, remainingAnalyses, remainingSearches, usedLabels, utterancesToEmbed } from "./store";
 import { createClient } from "./supabase/server";
 
@@ -14,8 +15,11 @@ export const getTranscripts = cache(async (project: string) => listTranscripts(a
 export const getUsedLabels = cache(async () => usedLabels(await db()));
 export const getInsights = cache(async (project: string) => listInsights(await db(), project));
 export const getResults = cache(async (project: string) => readResults(await db(), project));
+// 프로젝트의 전사본과 발언 전부(조회 한 번). 결과가 있는 화면은 이것 하나로 인터뷰 목록과 원문 대조를 함께 한다.
+// 로그인하지 않은 요청은 표를 읽을 권한이 없어 오류가 나므로 빈 목록으로 돌려준다.
+export const getFull = cache(async (project: string) => ((await signedIn(await db())) ? (await loadForAnalysis(await db(), project)).transcripts : []));
 // 프로젝트의 발언 전부. 결과의 발언 번호를 원문과 대조하고 인용 문장을 꺼낼 때 쓴다.
-export const getUtterances = cache(async (project: string) => (await loadForAnalysis(await db(), project)).transcripts.flatMap((t) => t.utterances));
+export const getUtterances = cache(async (project: string) => (await getFull(project)).flatMap((t) => t.utterances));
 export const getLastAnalysisAt = cache(async (project: string) => lastAnalysisAt(await db(), project));
 export const getRemainingAnalyses = cache(async () => remainingAnalyses(await db()));
 export const getRemainingSearches = cache(async () => remainingSearches(await db()));

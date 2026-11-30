@@ -44,6 +44,8 @@ export function buildInput(kind: Kind, { purpose, hypotheses, transcripts, resul
 export async function generate(kind: Kind, config: { apiKey: string; model: string }, promptText: string, input: Input) {
   if (mocking()) {
     // 개발용: MOCK_FAIL=persona_goal처럼 주면 그 단계의 호출이 실패한 것처럼 군다(중간에 멈추고 다시 시도하는 길을 확인한다).
+    // 개발용: MOCK_DELAY_MS=3000처럼 주면 가짜 호출이 그만큼 걸린다(정리 중 표시와 메뉴 이동을 확인한다).
+    if (process.env.MOCK_DELAY_MS) await new Promise((r) => setTimeout(r, Number(process.env.MOCK_DELAY_MS) || 0));
     if (process.env.MOCK_FAIL === kind) throw Object.assign(new Error("mock failure"), { status: 503 });
     return { output: mock(kind, input) as unknown, inputTokens: null, outputTokens: null };
   }

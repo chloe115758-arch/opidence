@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState, useTransition, type ReactNode } from "react";
-import { restorePrevious, runStep, saveEdit } from "@/app/projects/[id]/actions";
-import { networkFailure } from "@/lib/network-failure";
+import { useState, useTransition, type ReactNode } from "react";
+import { restorePrevious, saveEdit } from "@/app/projects/[id]/actions";
 import { KIND_OBJECT, THEME_LABEL, VERDICT_LABEL, type Kind, type Status } from "@/lib/results";
+import { useElapsed, useJobs } from "./Jobs";
 import { Banner, Button, toast } from "./ui";
 
 // 모든 AI 결과의 공통 틀: [다시 만들기] [수정], 낡음 표시, 그 자리에서 고치기([저장] [취소]).
@@ -142,32 +142,14 @@ export function ResultBar({
 }) {
   const [draft, setDraft] = useState<Json | null>(null); // null이 아니면 고치는 중
   const [problem, setProblem] = useState<{ message: string; retry: boolean } | null>(null);
-  const [seconds, setSeconds] = useState(0);
-  const [making, startMaking] = useTransition();
   const [saving, startSaving] = useTransition();
+  // 다시 만들기는 공통 틀(components/Jobs.tsx)이 실행한다: 다른 메뉴로 가도 계속되고, 끝나거나 실패하면 토스트로 알린다.
+  const { job, busy, start } = useJobs();
+  const making = !!job?.kinds.includes(kind); // 이 결과를 지금 만들고 있다([정리 시작]이 도는 중이어도 그렇다)
+  const seconds = useElapsed(making ? job?.startedAt : undefined);
   const name = KIND_OBJECT[kind];
 
-  useEffect(() => {
-    if (!making) return;
-    const began = Date.now();
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - began) / 1000)), 1000);
-    return () => clearInterval(timer);
-  }, [making]);
-
-  const make = () => {
-    setProblem(null);
-    setSeconds(0);
-    startMaking(async () => {
-      try {
-        const r = await runStep(project, kind);
-        if (r.ok) toast(`${name} 다시 만들었어요`);
-        else setProblem({ message: r.message, retry: r.retry });
-      } catch {
-        const f = networkFailure("analysis");
-        setProblem({ message: f.message, retry: f.retry });
-      }
-    });
-  };
+  const make = () => start(project, "one", [kind]);
   // 사람이 고친 내용이 있으면 덮어쓰기 전에 확인받는다(D-08).
   const remake = () => {
     if (edited && !window.confirm(`직접 고친 내용이 있어요. 다시 만들면 고친 내용이 사라지고 AI가 새로 만들어요. ${name} 다시 만들까요?`)) return;
@@ -203,7 +185,7 @@ export function ResultBar({
             <span className="grow">
               {STALE[reason ?? "upstream"]} {name} 다시 만들어야 해요.
             </span>
-            <Button small onClick={remake}>
+            <Button small disabled={busy} onClick={remake}>
               다시 만들기
             </Button>
           </span>
@@ -224,7 +206,7 @@ export function ResultBar({
             </>
           ) : (
             <>
-              <button type="button" className="link tap" disabled={making} onClick={remake}>
+              <button type="button" className="link tap" disabled={busy} title={busy && !making ? "다른 작업이 끝난 뒤에 다시 만들 수 있어요" : undefined} onClick={remake}>
                 {making ? (
                   <>
                     <span className="spin mr-1" aria-hidden="true" />
@@ -250,7 +232,7 @@ export function ResultBar({
         {making && (
           <Banner info>
             <span className="s13">
-              {name} 다시 만들고 있어요. 보통 15~30초 걸려요. <span aria-hidden="true">· {seconds}초</span>
+              {name} 다시 만들고 있어요. 다른 메뉴를 봐도 계속돼요. <span aria-hidden="true">· {seconds}초 지남</span>
             </span>
           </Banner>
         )}
@@ -259,11 +241,7 @@ export function ResultBar({
             <Banner alert>
               <span className="s13">{problem.message}</span>
             </Banner>
-            {problem.retry && (
-              <Button small onClick={make}>
-                다시 시도
-              </Button>
-            )}
+
           </div>
         )}
       </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 // 프로토타입과 같은 모양의 공통 컴포넌트. 모양은 globals.css의 클래스(.btn, .pill, .banner, .toast)가 정하고 여기는 동작만 더한다.
@@ -37,20 +38,25 @@ export function Banner({ info, alert, children }: { info?: boolean; alert?: bool
   );
 }
 
-// 토스트: 어디서든 toast("저장했어요")로 띄운다. 화면을 옮겨도 남도록 <Toaster />는 맨 위 layout에 하나만 둔다.
+// 토스트: 어디서든 toast("저장했어요")로 띄운다. 화면을 옮겨도 남도록 <Toaster />는 맨 위 layout에 하나만 둔다. 자리는 화면 오른쪽 위다.
+// action을 주면 버튼이나 링크가 붙고 더 오래 남는다. alert면 실패 안내로, 닫기 전까지 남고 화면 읽기 도구가 바로 읽는다.
+export type ToastOptions = { action?: { label: string; href?: string; onClick?: () => void }; alert?: boolean };
+type ToastState = ToastOptions & { message: string; id: number };
 const EVENT = "opidence-toast";
-export const toast = (message: string) => window.dispatchEvent(new CustomEvent(EVENT, { detail: message }));
+export const toast = (message: string, options: ToastOptions = {}) => window.dispatchEvent(new CustomEvent(EVENT, { detail: { message, ...options } }));
 
 export function Toaster() {
-  const [message, setMessage] = useState("");
+  const [current, setCurrent] = useState<ToastState | null>(null);
   const [on, setOn] = useState(false);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const show = (e: Event) => {
-      setMessage((e as CustomEvent<string>).detail);
+      const detail = (e as CustomEvent<ToastOptions & { message: string }>).detail;
+      setCurrent({ ...detail, id: Date.now() });
       setOn(true);
       clearTimeout(timer);
-      timer = setTimeout(() => setOn(false), 2200);
+      // 실패 안내는 닫을 때까지, 버튼이 있으면 10초, 그 밖에는 2.5초 뒤에 사라진다
+      if (!detail.alert) timer = setTimeout(() => setOn(false), detail.action ? 10_000 : 2500);
     };
     window.addEventListener(EVENT, show);
     return () => {
@@ -58,9 +64,39 @@ export function Toaster() {
       clearTimeout(timer);
     };
   }, []);
+  const close = () => setOn(false);
+  // 알림 영역은 처음부터 화면에 있어야 화면 읽기 도구가 바뀐 내용을 읽는다. 실패는 role="alert"로 바로 읽힌다.
   return (
-    <div className={`toast ${on ? "on" : ""}`} role="status" aria-live="polite">
-      {message}
+    <div className={`toast ${on ? "on" : ""}`} role="status" aria-live="polite" aria-atomic="true">
+      {current && on && (
+        <>
+          <span key={current.id} role={current.alert ? "alert" : undefined} className="min-w-0 break-words">
+            {current.message}
+          </span>
+          {current.action &&
+            (current.action.href ? (
+              <Link href={current.action.href} className="toast-act" onClick={close}>
+                {current.action.label}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="toast-act"
+                onClick={() => {
+                  close();
+                  current.action?.onClick?.();
+                }}
+              >
+                {current.action.label}
+              </button>
+            ))}
+          {(current.alert || current.action) && (
+            <button type="button" className="toast-act" aria-label="알림 닫기" style={{ textDecoration: "none" }} onClick={close}>
+              ✕
+            </button>
+          )}
+        </>
+      )}
     </div>
   );
 }

@@ -93,6 +93,18 @@ export async function runStep(project: string, kind: Kind): Promise<StepResult> 
   return { ok: true };
 }
 
+// 서로 기다릴 필요가 없는 단계를 동시에 돌린다(지금은 묶기와 가설 판정). 화면이 서버 액션을 여러 개 불러도 하나씩 차례로 실행되기 때문에,
+// 동시에 돌리려면 서버 안에서 함께 불러야 한다. 단계마다 결과는 따로 저장되고, 실패한 단계만 failed로 돌려준다(성공한 단계는 남는다).
+export type TogetherResult = { ok: true } | { ok: false; failed: Kind[]; kind: Kind; message: string; retry: boolean };
+export async function runTogether(project: string, kinds: Kind[]): Promise<TogetherResult> {
+  if (!Array.isArray(kinds) || kinds.length === 0 || kinds.length > 3 || !kinds.every(isKind)) return { ok: false, failed: [], kind: "insights", message: "실행할 단계를 읽지 못했어요.", retry: false };
+  const results = await Promise.all(kinds.map((kind) => runStep(project, kind)));
+  const failed = kinds.filter((_, i) => !results[i].ok);
+  if (failed.length === 0) return { ok: true };
+  const first = results[kinds.indexOf(failed[0])] as Extract<StepResult, { ok: false }>;
+  return { ok: false, failed, kind: failed[0], message: first.message, retry: failed.every((k) => (results[kinds.indexOf(k)] as { retry?: boolean }).retry) };
+}
+
 // 사람이 고친 내용을 저장한다. 화면이 보낸 값에서 글자만 받는다: 발언 번호, 가설 문장, 항목 수는 저장된 것을 그대로 둔다(mergeEdit).
 export async function saveEdit(project: string, kind: Kind, sent: unknown): Promise<string | null> {
   const failed = "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";

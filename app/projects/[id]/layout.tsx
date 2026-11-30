@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { Jobs } from "@/components/Jobs";
 import { Sidebar } from "@/components/Sidebar";
 import { getProject } from "@/lib/data";
 
@@ -10,6 +11,8 @@ export const maxDuration = 150;
 // 프로젝트 화면의 틀: 왼쪽 사이드바 240px(프로젝트 이름 + 메뉴 8개) + 본문(최대 1160px). 960px 이하에서는 사이드바가 위쪽 가로 메뉴가 된다(globals.css).
 export default function ProjectLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   return (
+    // Jobs: AI 작업을 이 틀에서 실행한다. 메뉴를 옮겨도 틀은 남으므로 정리 중에 다른 메뉴로 가도 계속된다.
+    <Jobs>
     <div className="app">
       <Sidebar
         name={
@@ -23,6 +26,7 @@ export default function ProjectLayout({ children, params }: { children: React.Re
         <div className="wrap">{children}</div>
       </main>
     </div>
+    </Jobs>
   );
 }
 

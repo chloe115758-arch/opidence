@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { Suspense, useTransition, type ReactNode } from "react";
 import { startOver } from "@/app/actions";
+import { JobChip } from "./Jobs";
 
 // 메뉴 8개(design-handoff.md). 주소는 /projects/[id] 아래다. 빈 문자열은 프로젝트 홈.
 const items = [
@@ -62,6 +63,8 @@ export function Sidebar({ name }: { name: ReactNode }) {
         <b>Opidence</b>
         {name}
       </div>
+      {/* 정리 중이면 "정리 중 · 3/5 페르소나"를 보여 준다. 좁은 화면의 위쪽 메뉴에서도 보인다 */}
+      <JobChip />
       <nav aria-label="주 메뉴" style={{ display: "contents" }}>
         {/* 주소를 읽는 부분만 Suspense 안에 둔다(주소가 정해지지 않은 화면의 미리 그리기를 막지 않게) */}
         <Suspense fallback={items.map(({ path, label }) => <span key={path} className="nav"><i aria-hidden="true" />{label}</span>)}>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { Board, type BoardColumn } from "@/components/Board";
+import { InsightTabs, TabPanel } from "@/components/InsightTabs";
 import { EvidenceLine, Quotes } from "@/components/Evidence";
 import { EmptyCard, PageHead } from "@/components/Page";
 import { Pipeline } from "@/components/Pipeline";
@@ -129,15 +130,11 @@ async function Body({ params, searchParams }: Props) {
           <Pipeline project={id} steps={steps} changed={changed} />
         </section>
       )}
-      <div className="tabs">
-        {tabs.map(([key, label]) => (
-          <Link key={key} href={key === "top" ? `${base}/insights` : `${base}/insights?tab=${key}`} className="chip" aria-current={key === tab ? "page" : undefined}>
-            {label}
-          </Link>
-        ))}
-      </div>
+      {/* 모든 탭을 한 번에 그려 보내고, 탭은 화면에서 바로 바뀐다(서버에 다시 묻지 않는다). key: 다른 곳에서 ?tab=으로 들어오면 그 탭으로 다시 맞춘다 */}
+      <InsightTabs key={tab} initial={tab} base={`${base}/insights`} tabs={tabs}>
 
-      {tab === "top" && (
+      <TabPanel name="top">
+      {true && (
         <ResultBar {...bar} status={changed ? "fresh" : bar.status}>
           {reviewNote}
           {ranked.slice(0, 3).map(({ item, index, evidence }, i) => (
@@ -161,8 +158,10 @@ async function Body({ params, searchParams }: Props) {
           <span className="small muted">참가자 수가 많은 순서예요. 불편·니즈·장점은 AI가 붙인 종류이고 [수정]에서 바꿀 수 있어요. 인용은 원문 그대로예요.</span>
         </ResultBar>
       )}
+      </TabPanel>
 
-      {tab === "all" && (
+      <TabPanel name="all">
+      {true && (
         <ResultBar {...bar} status={changed ? "fresh" : bar.status}>
           {reviewNote}
           <section className="card" style={{ gap: 0, padding: "8px 24px" }}>
@@ -191,8 +190,10 @@ async function Body({ params, searchParams }: Props) {
           </section>
         </ResultBar>
       )}
+      </TabPanel>
 
-      {tab === "board" &&
+      <TabPanel name="board">
+      {true &&
         (!codes ? (
           <EmptyCard
             ill="group"
@@ -219,8 +220,10 @@ async function Body({ params, searchParams }: Props) {
             );
           })()
         ))}
+      </TabPanel>
 
-      {tab === "codes" &&
+      <TabPanel name="codes">
+      {true &&
         (!codes ? (
           <EmptyCard
             ill="group"
@@ -260,8 +263,10 @@ async function Body({ params, searchParams }: Props) {
             </section>
           </ResultBar>
         ))}
+      </TabPanel>
 
-      {tab === "out" &&
+      <TabPanel name="out">
+      {true &&
         (!hypItems ? (
           <EmptyCard ill="group" title="가설 판정이 있어야 볼 수 있어요" desc="가설의 근거로 쓰이지 않은 이야기를 따로 모아 보여 주는 곳이에요. 가설이 없으면 모든 이야기가 전체 묶음에 있어요.">
             <Link href={`${base}/insights?tab=all`} className="btn sec">
@@ -320,8 +325,10 @@ async function Body({ params, searchParams }: Props) {
             );
           })()
         ))}
+      </TabPanel>
 
-      {tab === "hyp" &&
+      <TabPanel name="hyp">
+      {true &&
         (hypotheses.length === 0 ? (
           <EmptyCard ill="logo" title="판정할 가설이 없어요" desc="가설은 인터뷰 전에 예상한 것이라 AI가 만들지 않아요. 홈에서 가설을 쓰면 가설마다 지지하는 말과 반대되는 말을 찾아 판정해 드려요.">
             <Link href={`${base}/edit`} className="btn sec">
@@ -371,6 +378,8 @@ async function Body({ params, searchParams }: Props) {
             <span className="small muted">판정은 원문과 대조한 근거의 참가자 수로 정해요. 지지와 반대의 차이가 2명 이상일 때만 일치·불일치이고, 그 밖은 근거 부족이에요. 반박된 가설도 발견이에요.</span>
           </ResultBar>
         ))}
+      </TabPanel>
+      </InsightTabs>
     </>
   );
 }

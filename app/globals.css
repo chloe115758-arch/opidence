@@ -90,7 +90,7 @@ body {
   .card.empty p { margin: 0; color: var(--sub); max-width: 520px; }
   .card.empty svg { height: 120px; width: auto; }
   .chip { border: 1px solid var(--line); background: var(--surface); color: var(--sub); border-radius: 999px; padding: 7px 14px; font-weight: 500; font-size: 13px; }
-  .chip[aria-pressed="true"], .chip[aria-current="page"] { background: var(--acc-bg); color: var(--acc); border-color: transparent; font-weight: 600; }
+  .chip[aria-pressed="true"], .chip[aria-current="page"], .chip[aria-selected="true"] { background: var(--acc-bg); color: var(--acc); border-color: transparent; font-weight: 600; }
   .field select:focus { border-color: var(--acc); outline: none; box-shadow: 0 0 0 1px var(--acc); }
   .flow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
@@ -164,6 +164,15 @@ body {
     .board-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
+  /* 토스트 자리: 프로토타입은 아래 가운데지만 화면 오른쪽 위로 통일했다(2026-11-30 결정). 안전 영역만큼 안으로 들인다. 색과 모서리는 그대로다. */
+  .toast { left: auto; bottom: auto; transform: none; top: calc(16px + env(safe-area-inset-top, 0px)); right: calc(16px + env(safe-area-inset-right, 0px)); max-width: min(380px, calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))); display: flex; align-items: center; gap: 12px; }
+  .toast.on { pointer-events: auto; }
+  .toast-act { flex: none; border: 0; background: none; padding: 4px 2px; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .toast-act:focus-visible { outline: 2px solid var(--surface); outline-offset: 2px; }
+  /* 정리 중 표시(사이드바, 좁은 화면의 위쪽 메뉴) */
+  .jobchip { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 14px; border-radius: 8px; background: var(--acc-bg); color: var(--acc); font-size: 13px; font-weight: 600; min-width: 0; }
+  .jobchip.failed { background: var(--warn-bg); color: var(--warn); }
+
   /* 프로토타입에 없는 것: 여러 줄 입력, 도움말, 프로젝트 카드, 라디오로 만든 칩(키보드 화살표로 고른다) */
   .field textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--surface); font-weight: 500; resize: vertical; }
   .field .hint { font-size: 12px; color: var(--sub); margin-top: 4px; }
@@ -185,6 +194,7 @@ body {
     .brand span { display: none; }
     .nav { width: auto; white-space: nowrap; flex: none; }
     .side-foot { margin: 0; flex-direction: row; flex: none; }
+    .jobchip { margin: 0; flex: none; white-space: nowrap; padding: 6px 10px; }
     .app > main { padding: 24px 16px; }
   }
 }

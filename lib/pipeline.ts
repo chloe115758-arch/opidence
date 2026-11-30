@@ -1,10 +1,13 @@
 import "server-only";
-import { getProject, getResults, getTranscripts, getUtterances } from "./data";
+import { getFull, getProject, getResults } from "./data";
 import { AVAILABLE, hypothesesMark, interviewsChange, interviewsMark, statusOf, stepsFor, type Kind, type Now, type Status } from "./results";
 
 // 프로젝트 화면들이 함께 쓰는 "지금 상태": 인터뷰, 결과, 단계마다 최신인지.
 export async function getState(project: string) {
-  const [info, transcripts, results, utterances] = await Promise.all([getProject(project), getTranscripts(project), getResults(project), getUtterances(project)]);
+  // 조회는 세 번이다: 프로젝트, 결과, 전사본(발언 포함). 인터뷰 목록은 전사본 조회에서 꺼낸다(예전에는 목록을 따로 한 번 더 읽었다).
+  const [info, full, results] = await Promise.all([getProject(project), getFull(project), getResults(project)]);
+  const utterances = full.flatMap((t) => t.utterances);
+  const transcripts = full.map((t) => ({ label: t.label, meta: t.meta, total: t.utterances.length, participant: t.utterances.filter((u) => u.role === "participant").length }));
   const hypotheses = info?.hypotheses ?? [];
   const now: Now = { interviews: interviewsMark(transcripts), hypotheses: hypothesesMark(hypotheses), results };
   // 코드 단계가 생기기 전에 만든 묶음(codes가 없다)은 화면에는 그대로 보이지만 "다시 만들기 필요"로 본다: [정리 시작]을 누르면 새 구조로 만들어진다.
