@@ -1,6 +1,6 @@
 # 화면 명세 (v2)
 
-화면 디자인은 Figma(https://www.figma.com/design/NRuZTqvTsu0U76AYOZn6Si), 동작은 `prototype/opidence-prototype.html`을 기준으로 한다. 이 문서와 Figma가 다르면 이 문서와 decisions.md를 따른다.
+화면 디자인은 Figma(https://www.figma.com/design/NRuZTqvTsu0U76AYOZn6Si), 동작은 `prototype/opidence-prototype.html`을 기준으로 한다. 화면 문구가 이 문서와 Figma에서 다르면 Figma를 따른다(2026-11-30 결정, plan.md Q-10). 첫 메뉴 이름은 "홈"으로 통일한다.
 
 ## 1. 홈 (대시보드)
 위에서 아래 순서. 같은 줄의 카드는 높이를 맞춘다(가장 높은 카드 기준).
