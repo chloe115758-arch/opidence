@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { aiConfig, loadPrompt, requestAnswers, requestClusters } from "@/lib/ai/cluster";
 import { cleanQuestions, parseAnswers, parseClusters } from "@/lib/cluster";
 import { checkEvidence } from "@/lib/evidence";
+import { signedIn } from "@/lib/auth";
 import { failure, failureFromError } from "@/lib/failure";
 import { buildQuestionRows } from "@/lib/questionRows";
 import { DAILY_ANALYSES, loadForAnalysis } from "@/lib/store";
@@ -21,7 +22,7 @@ export async function analyze(rawQuestions?: string[]): Promise<AnalyzeResult> {
   const fromFailure = (f: ReturnType<typeof failure>) => fail(f.message, f.retry);
 
   const db = await createClient();
-  if (!(await db.auth.getClaims()).data) return fail("전사본을 먼저 올려 주세요.");
+  if (!(await signedIn(db))) return fail("전사본을 먼저 올려 주세요.");
 
   const cleaned = cleanQuestions(rawQuestions);
   if (!cleaned.ok) return fail(cleaned.message);

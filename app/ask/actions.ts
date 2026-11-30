@@ -1,5 +1,6 @@
 "use server";
 
+import { signedIn } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { loadAnswerPrompt, requestAnswer } from "@/lib/ai/answer";
 import { aiConfig, mocking } from "@/lib/ai/cluster";
@@ -28,7 +29,7 @@ export async function ask(question: string): Promise<AskResult> {
   if (q.length > MAX_QUESTION) return fail(`${MAX_QUESTION}자까지 쓸 수 있어요. 지금은 ${q.length}자예요.`);
 
   const db = await createClient();
-  if (!(await db.auth.getClaims()).data || (await listTranscripts(db)).length === 0) return fail("전사본을 먼저 올려 주세요.");
+  if (!(await signedIn(db)) || (await listTranscripts(db)).length === 0) return fail("전사본을 먼저 올려 주세요.");
 
   const config = aiConfig();
   const embedder = embedConfig();

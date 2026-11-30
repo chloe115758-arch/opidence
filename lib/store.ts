@@ -1,15 +1,14 @@
 // 전사본과 발언을 DB에 넣고 읽는다. 받은 클라이언트의 사용자 세션으로 접근하므로 RLS가 남의 행을 가린다.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { signedIn } from "./auth";
 import type { Checked } from "./evidence";
+import type { ProjectInput } from "./project";
 import type { Parsed } from "./transcript";
 import type { Transcript, Utterance } from "./types";
 
 export type TranscriptSummary = { label: string; meta: string; total: number; participant: number };
 
 type DbError = { code?: string; message: string };
-
-// 로그인하지 않은 요청은 테이블 권한이 없어 오류가 난다. 조회 전에 확인해 빈 작업 공간으로 보여 준다.
-const signedIn = async (db: SupabaseClient) => !!(await db.auth.getClaims()).data;
 
 // 저장에 성공하면 null, 실패하면 사용자에게 보여 줄 문구를 돌려준다. duplicate는 같은 라벨이 이미 있어서 실패했다는 뜻이다.
 // 전사본과 발언은 DB 함수 save_transcript 한 번으로 저장한다(한 트랜잭션: 둘 다 되거나 둘 다 안 된다).
@@ -225,4 +224,31 @@ export async function remainingSearches(db: SupabaseClient): Promise<number> {
     .limit(1);
   if (error) throw new Error(`검색 기록을 불러오지 못했습니다(${error.code}).`);
   return Math.max(0, DAILY_SEARCHES - (count ?? 0));
+}
+
+// ───────────── 프로젝트 (v2) ─────────────
+
+export type ProjectSummary = { id: string; name: string; purpose: string; interviews: number; hypotheses: number };
+
+export async function listProjects(db: SupabaseClient): Promise<ProjectSummary[]> {
+  if (!(await signedIn(db))) return [];
+  const { data, error } = await db.from("projects").select("id, name, purpose, transcripts(id), hypotheses(id)").order("created_at", { ascending: false });
+  if (error) throw new Error(`프로젝트 목록을 불러오지 못했습니다(${error.code}).`);
+  return data.map((p) => ({ id: p.id, name: p.name, purpose: p.purpose, interviews: p.transcripts.length, hypotheses: p.hypotheses.length }));
+}
+
+// 성공하면 null, 실패하면 사용자에게 보여 줄 문구. 가설 저장이 실패하면 방금 만든 프로젝트를 지워 반쯤 만들어진 프로젝트가 남지 않게 한다.
+export async function createProject(db: SupabaseClient, p: ProjectInput): Promise<string | null> {
+  const failed = "프로젝트를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+  const { data, error } = await db.from("projects").insert({ name: p.name, purpose: p.purpose }).select("id").single();
+  if (error) {
+    console.error("프로젝트 저장 실패:", error.code, error.message);
+    return failed;
+  }
+  if (p.hypotheses.length === 0) return null;
+  const { error: hypError } = await db.rpc("set_hypotheses", { p_project: data.id, p_texts: p.hypotheses });
+  if (!hypError) return null;
+  console.error("가설 저장 실패:", hypError.code, hypError.message);
+  await db.from("projects").delete().eq("id", data.id);
+  return failed;
 }

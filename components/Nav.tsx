@@ -8,6 +8,7 @@ const items = [
   { href: "/", label: "전사본" },
   { href: "/insights", label: "주제 분류" },
   { href: "/ask", label: "검색 · 찾기" },
+  { href: "/projects", label: "프로젝트" },
 ];
 
 export function Nav() {
