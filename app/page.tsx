@@ -204,7 +204,12 @@ export default function Landing() {
               <br />
               <em>Opidence</em>로 빠르고 똑똑하게
             </h1>
-            <Character name="upload" className="lhero-ch" />
+            {/* 대표 캐릭터 셋을 오른쪽에 지그재그로: 아래로 갈수록 커지고, 맨 아래 가장 큰 것이 파비콘의 캐릭터다 */}
+            <div className="lhero-chs" aria-hidden="true">
+              <Character name="search" className="c1" />
+              <Character name="group" className="c2" />
+              <Character name="logo" className="c3" />
+            </div>
             <div className="lhero-body">
               {/* 넓은 화면에서는 문장마다 한 줄(두 줄), 좁은 화면에서는 이어서 흐른다 */}
               <p className="llead">

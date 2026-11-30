@@ -221,12 +221,16 @@ body {
 
   .lhero { padding: 56px 0 96px; }
   .lhero-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: end; align-content: center; min-height: min(600px, calc(100svh - 220px)); }
-  .lhero-body { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: flex-start; gap: 28px; min-width: 0; }
+  .lhero h1, .lhero-body { grid-column: 1; }
+  .lhero-body { align-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 28px; min-width: 0; }
   .lhero h1 { margin: 0; font-size: clamp(30px, 5vw, 64px); line-height: 1.14; font-weight: 800; letter-spacing: -.03em; word-break: keep-all; }
   .lhero h1 em { font-style: normal; color: var(--acc); }
-  .llead { margin: 0; font-size: clamp(16px, 1.6vw, 20px); line-height: 1.7; font-weight: 500; color: var(--sub); word-break: keep-all; }
+  .llead { margin: 0; font-size: clamp(16px, 1.45vw, 18px); line-height: 1.7; font-weight: 500; color: var(--sub); word-break: keep-all; }
   .llead span { display: block; }
-  .lhero-ch { height: clamp(150px, 20vw, 250px); }
+  .lhero-chs { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: flex; flex-direction: column; gap: 20px; width: clamp(200px, 22vw, 270px); }
+  .lhero-chs .c1 { height: clamp(64px, 7vw, 92px); align-self: flex-end; }
+  .lhero-chs .c2 { height: clamp(96px, 10.5vw, 136px); align-self: flex-start; }
+  .lhero-chs .c3 { height: clamp(150px, 16.5vw, 214px); align-self: flex-end; }
 
   .lsec { padding: 112px 0; scroll-margin-top: 56px; }
   .lband { background: var(--surface); }
@@ -284,7 +288,12 @@ body {
     .lwrap { padding: 0 20px; }
     .lhero { padding: 32px 0 64px; }
     .lhero-in { grid-template-columns: minmax(0, 1fr); min-height: 0; gap: 24px; }
-    .lhero-ch { order: 3; }
+    .lhero-chs { grid-column: 1; grid-row: auto; flex-direction: row; align-items: flex-end; gap: 18px; width: 100%; }
+    .lhero-chs .c1, .lhero-chs .c2, .lhero-chs .c3 { align-self: flex-end; }
+    .lhero-chs .c2 { margin-bottom: 20px; height: 72px; }
+    .lhero-chs .c1 { height: 48px; }
+    .lhero-chs .c3 { height: 110px; }
+    .lhero-chs { order: 3; }
     .lcta { padding: 72px 0; }
     .lsteps li, .ltrust li { padding: 22px; }
   }
