@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { aiConfig } from "@/lib/ai/cluster";
 import { generate, loadPromptFor } from "@/lib/ai/generate";
+import { CONCEPT_PROMPT, generateFeatures } from "@/lib/ai/ideate";
 import { signedIn } from "@/lib/auth";
 import { failure, failureFromError } from "@/lib/failure";
+import { applyPatch, isIdeation } from "@/lib/ideas";
 import { isProjectId } from "@/lib/project";
 import { KIND_LABEL, evidenceOf, hypothesesMark, idsOf, interviewsMark, isKind, mergeEdit, pruneInsights, sourceFor, toBody, type Bodies, type Kind } from "@/lib/results";
 import { DAILY_RESULTS, editResult, getProject, getResults, loadForAnalysis, restoreResult, saveResult } from "@/lib/store";
@@ -15,7 +17,8 @@ export type StepResult = { ok: true } | { ok: false; message: string; retry: boo
 
 // 결과 하나를 AI로 만든다. [정리 시작]은 화면이 이 액션을 단계마다 차례로 부른다(한 단계가 끝날 때마다 저장되어, 중간에 실패해도 앞 단계는 남는다).
 // 근거 규칙: AI는 발언 번호만 돌려주고, 여기서 이 프로젝트의 원문과 대조한다. 없는 번호와 진행자 발언은 근거로 세지 않는다.
-export async function runStep(project: string, kind: Kind): Promise<StepResult> {
+// part "concepts": 아이디어·컨셉 단계에서 컨셉만 다시 만든다(사람이 고른 아이디어와 해석을 재료로).
+export async function runStep(project: string, kind: Kind, part?: "concepts"): Promise<StepResult> {
   const fail = (message: string, retry = false): StepResult => ({ ok: false, message, retry });
   // 개발 환경에서만 원인(키, 모델 이름, 크레딧)을 문구에 쓴다. 배포에서는 서버 기록에만 남는다.
   const dev = process.env.NODE_ENV !== "production";
@@ -31,13 +34,22 @@ export async function runStep(project: string, kind: Kind): Promise<StepResult> 
   const results = await getResults(db, project);
   if (kind !== "insights" && kind !== "hypotheses" && !results.insights) return fail("먼저 인사이트를 만들어 주세요.");
 
+  const conceptsOnly = kind === "features" && part === "concepts";
+  if (conceptsOnly) {
+    const now = results.features?.body;
+    if (!isIdeation(now)) return fail("아이디어가 아직 없어요. 먼저 아이디어·컨셉을 만들어 주세요.");
+    if (!now.ideas.some((i) => i.pick)) return fail("컨셉에 넣을 아이디어를 하나 이상 골라 주세요.");
+  }
+
   const config = aiConfig();
   if (!config) return fromFailure(failure("setup", { task: "analysis", dev }));
-  const prompt = await loadPromptFor(kind);
+  const loaded = await loadPromptFor(kind);
+  // 컨셉만 다시 만들 때는 컨셉 프롬프트의 버전을 기록한다
+  const prompt = conceptsOnly ? { ...loaded, version: CONCEPT_PROMPT.version } : loaded;
   const existing = !!results[kind];
 
   // AI를 부르기 전에 기록부터 남긴다. 하루 30회 제한은 이 행을 넣을 때 DB가 건다.
-  const { data: run, error: refused } = await db.from("result_runs").insert({ project_id: project, kind, prompt_version: prompt.version, model: config.model }).select("id").single();
+  const { data: run, error: refused } = await db.from("result_runs").insert({ project_id: project, kind: conceptsOnly ? "concepts" : kind, prompt_version: prompt.version, model: config.model }).select("id").single();
   if (refused) {
     if (refused.code === "23514") return fromFailure(failure("limit", { task: "analysis", dev, max: DAILY_RESULTS }));
     console.error("만들기 기록 저장 실패:", refused.code, refused.message);
@@ -52,7 +64,8 @@ export async function runStep(project: string, kind: Kind): Promise<StepResult> 
   const input = { purpose: info.purpose, hypotheses: info.hypotheses, transcripts, results };
   let response;
   try {
-    response = await generate(kind, config, prompt.text, input);
+    // 아이디어·컨셉은 호출이 두 번이라 따로 만든다(돌려주는 output이 이미 저장할 모양이다).
+    response = kind === "features" ? await generateFeatures(config, prompt.text, input, conceptsOnly ? "concepts" : "all", results.features?.body) : await generate(kind, config, prompt.text, input);
   } catch (e) {
     // 키 값이 섞여 나오지 않도록 오류 이름과 상태 코드만 남긴다
     const err = e as { name?: string; status?: number; code?: string };
@@ -62,7 +75,7 @@ export async function runStep(project: string, kind: Kind): Promise<StepResult> 
   }
   const tokens = { input_tokens: response.inputTokens, output_tokens: response.outputTokens };
 
-  const parsed = toBody(kind, response.output, info.hypotheses);
+  const parsed = kind === "features" ? response.output : toBody(kind, response.output, info.hypotheses);
   if (!parsed) {
     await finish({ status: "format_error", ...tokens });
     return fromFailure(failure("format", { task: "analysis", dev, existing }));
@@ -125,30 +138,18 @@ export async function restorePrevious(project: string, kind: Kind): Promise<stri
   return null;
 }
 
-// 기능 도출의 사람 손질: MVP 순서 바꾸기(dir -1은 위로, 1은 아래로)와 하면 좋은 기능 직접 추가. 직접 추가한 기능은 근거가 없다(발언 번호를 받지 않는다).
-async function changeFeatures(project: string, change: (f: Bodies["features"]) => Bodies["features"] | null): Promise<string | null> {
+// 아이디어·컨셉에서 사람이 하는 것: HMW 범위 고르기, 투표(○△×), 컨셉에 넣기, "I know this" 쓰기, 아이디어 직접 추가.
+// 화면이 보낸 변경에서 정해진 값만 받는다(lib/ideas.ts의 applyPatch). 성공하면 null, 실패하면 보여 줄 문구.
+export async function patchIdeas(project: string, patch: unknown): Promise<string | null> {
   const failed = "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
   const db = await createClient();
   if (!isProjectId(project) || !(await signedIn(db))) return failed;
   const stored = (await getResults(db, project)).features;
-  const next = stored && change(stored.body as Bodies["features"]);
-  if (!next || !(await editResult(db, project, "features", next))) return failed;
-  revalidatePath(`/projects/${project}`, "layout");
+  if (!stored || !isIdeation(stored.body)) return failed;
+  const next = applyPatch(stored.body, patch);
+  if (!next) return "받을 수 없는 값이에요. 화면을 새로 고치고 다시 시도해 주세요.";
+  if (!(await editResult(db, project, "features", next))) return failed;
+  // 아이디어를 더했을 때만 화면을 새로 그린다. 투표와 고르기는 화면이 이미 바꿔 보여 주고 있다(누를 때마다 새로 그리면 느리다).
+  if ((patch as { type?: string }).type === "add") revalidatePath(`/projects/${project}`, "layout");
   return null;
-}
-
-export async function moveFeature(project: string, index: number, dir: -1 | 1): Promise<string | null> {
-  return changeFeatures(project, (f) => {
-    const to = index + dir;
-    if (!Number.isInteger(index) || (dir !== -1 && dir !== 1) || index < 0 || to < 0 || index >= f.mvp.length || to >= f.mvp.length) return null;
-    const mvp = [...f.mvp];
-    [mvp[index], mvp[to]] = [mvp[to], mvp[index]];
-    return { ...f, mvp };
-  });
-}
-
-export async function addFeature(project: string, title: unknown): Promise<string | null> {
-  const name = typeof title === "string" ? title.replace(/\s+/g, " ").trim().slice(0, 60) : "";
-  if (!name) return "추가할 기능을 써 주세요.";
-  return changeFeatures(project, (f) => (f.nice.length >= 10 ? null : { ...f, nice: [...f.nice, { title: name, reason: "직접 추가했어요.", ids: [] }] }));
 }

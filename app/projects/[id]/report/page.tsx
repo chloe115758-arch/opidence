@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { EmptyCard, PageHead } from "@/components/Page";
 import { Report } from "@/components/Report";
 import { getState } from "@/lib/pipeline";
+import { SIZE_LABEL, isIdeation } from "@/lib/ideas";
 import type { ReportExtra } from "@/lib/report";
 import { VERDICT_LABEL, evidenceOf, rankInsights, verdictOf, type Bodies } from "@/lib/results";
 
@@ -23,7 +24,8 @@ async function Body({ params }: { params: Params }) {
   const { id } = await params;
   const { info, transcripts, results, utterances } = await getState(id);
   // 묶음은 참가자 수 순으로, 근거는 원문과 대조한 결과로 넘긴다
-  const insights = rankInsights((results.insights?.body as Bodies["insights"] | undefined)?.items ?? [], utterances).map(({ item, evidence }) => ({ title: item.title, summary: item.summary, evidence: evidence.checked }));
+  const ranked = rankInsights((results.insights?.body as Bodies["insights"] | undefined)?.items ?? [], utterances);
+  const insights = ranked.map(({ item, evidence }) => ({ title: item.title, summary: item.summary, evidence: evidence.checked }));
   const analyzedAt = results.insights?.updatedAt ?? null;
   if (insights.length > 0)
     {
@@ -41,6 +43,16 @@ async function Body({ params }: { params: Params }) {
         return { text: h.text, verdict: VERDICT_LABEL[v.verdict], summary: h.summary, support: v.support.participants.length, counter: v.counter.participants.length };
       }),
       personas: personas?.items.map((p) => ({ ...p, quote: evidenceOf(p.ids, utterances).verified[0] })),
+      // 컨셉의 근거는 바탕이 된 테마를 말한 참가자 수다(테마 이름으로 지금 인사이트에서 찾는다)
+      concepts: isIdeation(features)
+        ? features.concepts.map((c, i) => ({
+            size: SIZE_LABEL[i] ?? "",
+            name: c.name,
+            summary: c.summary,
+            features: c.features,
+            participants: new Set(c.themes.flatMap((title) => ranked.find((r) => r.item.title === title)?.evidence.participants ?? [])).size,
+          }))
+        : undefined,
       mvp: features?.mvp.map((f) => ({ title: f.title, reason: f.reason, participants: count(f.ids) })),
       nice: features?.nice.map((f) => ({ title: f.title, reason: f.reason, participants: count(f.ids) })),
     };

@@ -12,12 +12,12 @@ export const EXTRA_KINDS = ["persona_behavior", "persona_jtbd"] as const;
 export type Kind = (typeof KINDS)[number] | (typeof EXTRA_KINDS)[number];
 export const isKind = (v: unknown): v is Kind => ([...KINDS, ...EXTRA_KINDS] as unknown[]).includes(v);
 export const KIND_LABEL: Record<Kind, string> = {
-  insights: "인사이트", hypotheses: "가설 판정", persona_goal: "페르소나", features: "기능 도출", conclusion: "결론",
+  insights: "인사이트", hypotheses: "가설 판정", persona_goal: "페르소나", features: "아이디어·컨셉", conclusion: "결론",
   persona_behavior: "행동 변수 페르소나", persona_jtbd: "JTBD",
 };
 // 문장에 넣을 때 쓰는 "~을/를" 붙인 이름
 export const KIND_OBJECT: Record<Kind, string> = {
-  insights: "인사이트를", hypotheses: "가설 판정을", persona_goal: "페르소나를", features: "기능 도출을", conclusion: "결론을",
+  insights: "인사이트를", hypotheses: "가설 판정을", persona_goal: "페르소나를", features: "아이디어·컨셉을", conclusion: "결론을",
   persona_behavior: "행동 변수 페르소나를", persona_jtbd: "JTBD를",
 };
 // 프롬프트 파일(prompts/)과 쓰는 버전. 고칠 때는 파일에 새 버전을 더하고 여기 숫자를 바꾼다.
@@ -25,8 +25,8 @@ export const PROMPT: Record<Kind, { file: string; version: string }> = {
   insights: { file: "묶음.md", version: "v3.2" },
   hypotheses: { file: "가설.md", version: "v1" },
   persona_goal: { file: "페르소나.md", version: "v1" },
-  features: { file: "기능.md", version: "v2" },
-  conclusion: { file: "결론.md", version: "v2" },
+  features: { file: "아이디어.md", version: "v1" }, // 아이디어·컨셉 단계. 컨셉은 prompts/컨셉.md를 따로 읽는다(lib/ai/ideate.ts)
+  conclusion: { file: "결론.md", version: "v3" },
   persona_behavior: { file: "페르소나-행동.md", version: "v1" },
   persona_jtbd: { file: "페르소나-JTBD.md", version: "v1" },
 };
@@ -256,8 +256,9 @@ export function outsideHypotheses(items: InsightItem[], hypotheses: HypothesisIt
 }
 
 // ───────────── 사람이 고친 내용 받기: 글자만 받는다. 발언 번호와 가설 문장은 화면이 보낸 값을 쓰지 않는다 ─────────────
-const KEEP = new Set([...ID_KEYS, "text"]); // text는 프로젝트의 가설 문장이다(가설 고치기 화면에서만 바꾼다)
-const REQUIRED = new Set(["title", "name", "problem"]); // 비우면 원래 값을 둔다
+// 글로 고칠 수 없는 것: 발언 번호, 그리고 아이디어·컨셉에서 정해진 값으로만 바꾸는 것(범위·태그·바탕 테마·해석). 이것들은 전용 변경(lib/ideas.ts의 applyPatch)으로만 바뀐다.
+const KEEP = new Set([...ID_KEYS, "scope", "tag", "theme", "themes", "know", "votes"]);
+const REQUIRED = new Set(["title", "name", "problem", "text", "hmw", "opportunity"]); // 비우면 원래 값을 둔다
 const VERDICTS: unknown[] = ["agree", "disagree", "unknown"];
 
 export function mergeEdit(stored: unknown, sent: unknown, key = ""): unknown {
@@ -268,6 +269,8 @@ export function mergeEdit(stored: unknown, sent: unknown, key = ""): unknown {
     return typeof sent !== "string" || (!next && REQUIRED.has(key)) ? stored : next;
   }
   if (Array.isArray(stored)) {
+    // 컨셉이 가리키는 아이디어 번호 목록은 고칠 수 없다(비어 있어도 글자 목록으로 보지 않는다).
+    if (key === "ideas" && !stored.some((x) => x && typeof x === "object")) return stored;
     // 글자 목록(목표, 불편…)은 줄을 더하거나 뺄 수 있다. 항목 목록(묶음, 페르소나…)은 개수와 순서를 바꿀 수 없다.
     if (stored.every((x) => typeof x === "string")) return Array.isArray(sent) ? lines(sent, 8) : stored;
     return stored.map((x, i) => mergeEdit(x, Array.isArray(sent) ? sent[i] : undefined, key));
@@ -275,7 +278,9 @@ export function mergeEdit(stored: unknown, sent: unknown, key = ""): unknown {
   if (stored && typeof stored === "object") {
     const from = sent && typeof sent === "object" ? (sent as Record<string, unknown>) : {};
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(stored)) if (k !== "verdict") out[k] = mergeEdit(v, from[k], k);
+    // 가설 판정의 text는 프로젝트의 가설 문장이라 여기서 고칠 수 없다(가설 고치기 화면에서만 바꾼다). 아이디어의 text는 고칠 수 있다.
+    const locked = (k: string) => k === "text" && "support" in stored;
+    for (const [k, v] of Object.entries(stored)) if (k !== "verdict") out[k] = locked(k) ? v : mergeEdit(v, from[k], k);
     // 가설 판정 값만 예외로 사람이 고를 수 있다. "auto"를 보내면 규칙으로 돌아간다.
     if ("support" in stored) {
       const verdict = "verdict" in from ? from.verdict : (stored as { verdict?: unknown }).verdict;
@@ -304,7 +309,7 @@ export function toStages(kinds: Kind[]): Kind[][] {
 }
 
 // 단계마다 걸리는 시간(초)의 어림값. 2026-11-30에 샘플 8건으로 실제 호출을 한 번씩 재서 정했다(안내 문구용. 인터뷰가 많으면 더 걸린다).
-export const SECONDS: Record<Kind, number> = { insights: 45, hypotheses: 20, persona_goal: 15, features: 20, conclusion: 12, persona_behavior: 20, persona_jtbd: 15 };
+export const SECONDS: Record<Kind, number> = { insights: 45, hypotheses: 20, persona_goal: 15, features: 45, conclusion: 12, persona_behavior: 20, persona_jtbd: 15 }; // features: 아이디어(양) + 컨셉 두 번의 호출
 // 함께 도는 단계는 가장 긴 것만 센다.
 export const estimateSeconds = (kinds: Kind[]) => toStages(kinds).reduce((sum, stage) => sum + Math.max(...stage.map((k) => SECONDS[k])), 0);
 // "약 1분 30초"처럼 30초 단위로 올려 말한다.

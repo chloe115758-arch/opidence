@@ -42,6 +42,7 @@ export type ReportExtra = {
   conclusion?: { problem: string; insights: string[]; proposals: string[]; limits: string[]; strength?: string }; // strength: 지켜야 할 강점 한 줄
   hypotheses?: { text: string; verdict: string; summary: string; support: number; counter: number }[]; // support·counter는 근거로 인정된 참가자 수
   personas?: { name: string; summary: string; goals: string[]; pains: string[]; behaviors: string[]; quote?: Cited }[];
+  concepts?: { size: string; name: string; summary: string; features: string[]; participants: number }[]; // 크기가 다른 컨셉 3개. participants: 바탕 테마를 말한 참가자 수
   mvp?: { title: string; reason: string; participants: number }[];
   nice?: { title: string; reason: string; participants: number }[];
 };
@@ -107,7 +108,10 @@ export function buildReport({
       if (p.quote) out.push(`> “${esc(p.quote.utterance.text)}” — 참가자 ${p.quote.utterance.label} · ${p.quote.utterance.id}`);
     }
   }
-  if (extra?.mvp?.length) {
+  if (extra?.concepts?.length) {
+    out.push("# 컨셉 3개");
+    extra.concepts.forEach((c, i) => out.push(`## ${i + 1}. ${esc(c.name)} (${esc(c.size)})`, esc(c.summary), ...bullets("핵심 기능", c.features), `바탕이 된 테마를 말한 참가자 ${c.participants}명${i === 0 ? " · MVP 추천" : ""}`));
+  } else if (extra?.mvp?.length) {
     out.push("# MVP 추천 기능");
     extra.mvp.forEach((f, i) => out.push(`${i + 1}\\. **${esc(f.title)}** — ${esc(f.reason)} (근거 참가자 ${f.participants}명)`));
     if (extra.nice?.length) out.push("**하면 좋은 기능**", extra.nice.map((f) => `- ${esc(f.title)} — ${esc(f.reason)} (근거 참가자 ${f.participants}명)`).join("\n"));

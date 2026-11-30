@@ -4,6 +4,7 @@ import path from "node:path";
 import { ChatOpenAI } from "@langchain/openai";
 import { formatTranscripts, promptVersion } from "@/lib/cluster";
 import { FORMAT, PROMPT, THEME_LABEL, VERDICT_LABEL, rankInsights, verdictOf, type Bodies, type Kind, type Results } from "@/lib/results";
+import { SIZE_LABEL, isIdeation } from "@/lib/ideas";
 import type { Transcript, Utterance } from "@/lib/types";
 import { mocking } from "./cluster";
 
@@ -37,6 +38,12 @@ export function buildInput(kind: Kind, { purpose, hypotheses, transcripts, resul
   if (kind === "persona_goal" || kind === "persona_behavior" || kind === "persona_jtbd") return base + tag("인사이트", insights);
   if (kind === "features") return base + tag("인사이트", insights) + tag("페르소나", personas);
   const verdicts = (body(results, "hypotheses")?.items ?? []).map((h, i) => `${i + 1}. ${h.text} → ${VERDICT_LABEL[verdictOf(h, utterances).verdict]}. ${h.summary}`).join("\n");
+  // 결론의 제안은 컨셉 3개를 바탕으로 쓴다. 예전 구조(MVP만 있음)면 MVP를 보낸다.
+  const features = results.features?.body;
+  if (isIdeation(features)) {
+    const concepts = features.concepts.map((c, i) => `${i + 1}. [${SIZE_LABEL[i] ?? ""}] ${c.name} — ${c.summary} / 핵심 기능: ${c.features.join(", ")}`).join("\n");
+    return base + tag("리서치 목적", purpose) + tag("가설 판정", verdicts) + tag("인사이트", insights) + tag("페르소나", personas) + tag("컨셉", concepts);
+  }
   const mvp = (body(results, "features")?.mvp ?? []).map((f, i) => `${i + 1}. ${f.title} — ${f.reason}`).join("\n");
   return base + tag("리서치 목적", purpose) + tag("가설 판정", verdicts) + tag("인사이트", insights) + tag("페르소나", personas) + tag("MVP 추천 기능", mvp);
 }

@@ -12,7 +12,7 @@ const items = [
   { path: "/interviews", label: "인터뷰" },
   { path: "/insights", label: "인사이트" },
   { path: "/personas", label: "페르소나" },
-  { path: "/features", label: "기능 도출" },
+  { path: "/features", label: "아이디어·컨셉" },
   { path: "/conclusion", label: "결론" },
   { path: "/ask", label: "검색 · 찾기" },
   { path: "/report", label: "리포트" },

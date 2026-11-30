@@ -20,7 +20,7 @@ export type Job = {
 };
 export type Failure = { mode: Job["mode"]; kind: Kind; message: string; retry: boolean; rest: Kind[]; done: Kind[] };
 // start의 project는 부르는 화면이 넘긴다(이 틀은 주소를 읽지 않는다: 주소를 읽으면 화면의 고정된 부분을 미리 그려 둘 수 없다).
-type Api = { job: Job | null; failure: Failure | null; busy: boolean; start: (project: string, mode: Job["mode"], kinds: Kind[], verb?: string) => void; dismiss: () => void };
+type Api = { job: Job | null; failure: Failure | null; busy: boolean; start: (project: string, mode: Job["mode"], kinds: Kind[], verb?: string, part?: "concepts") => void; dismiss: () => void };
 
 const Ctx = createContext<Api>({ job: null, failure: null, busy: false, start: () => {}, dismiss: () => {} });
 export const useJobs = () => useContext(Ctx);
@@ -38,7 +38,7 @@ export function Jobs({ children }: { children: ReactNode }) {
   const startRef = useRef<Api["start"]>(() => {});
 
   const start = useCallback<Api["start"]>(
-    (id, mode, kinds, verb = "다시 만들기") => {
+    (id, mode, kinds, verb = "다시 만들기", part) => {
       if (running.current || kinds.length === 0) return; // 정리 중에는 또 시작하지 않는다
       running.current = true;
       setFailure(null);
@@ -56,7 +56,7 @@ export function Jobs({ children }: { children: ReactNode }) {
               const r = await runTogether(id, stage);
               if (!r.ok) failed = r;
             } else {
-              const r = await runStep(id, stage[0]);
+              const r = await runStep(id, stage[0], part);
               if (!r.ok) failed = { ...r, kind: stage[0], failed: stage };
             }
           } catch {
@@ -70,7 +70,7 @@ export function Jobs({ children }: { children: ReactNode }) {
             running.current = false;
             setJob(null);
             setFailure(info);
-            toast(`${KIND_LABEL[failed.kind]}에서 멈췄어요. ${failed.message}`, { alert: true, action: failed.retry ? { label: "다시 시도", onClick: () => startRef.current(id, mode, rest, verb) } : undefined });
+            toast(`${KIND_LABEL[failed.kind]}에서 멈췄어요. ${failed.message}`, { alert: true, action: failed.retry ? { label: "다시 시도", onClick: () => startRef.current(id, mode, rest, verb, part) } : undefined });
             return;
           }
           done.push(...stage);
@@ -79,6 +79,7 @@ export function Jobs({ children }: { children: ReactNode }) {
         setJob(null);
         // 단계마다 알리지 않고, 다 끝났을 때 한 번만 알린다.
         if (mode === "all") toast("리서치 정리가 완료됐어요!", { action: { label: "결과 보기", href: base } });
+        else if (part) toast(`컨셉 3개 ${verb}가 완료됐어요!`, { action: { label: "결과 보기", href: `${base}/features?tab=concepts` } });
         else toast(`${KIND_LABEL[kinds[0]]} ${verb}가 완료됐어요!`, { action: { label: "결과 보기", href: base + PAGE[kinds[0]] } });
       })();
     },

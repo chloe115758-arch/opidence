@@ -11,15 +11,16 @@ import { Banner, Button, toast } from "./ui";
 // 고칠 수 있는 것은 글자뿐이다(서버도 글자만 받는다). 발언 번호와 인용은 고칠 수 없다. 가설 판정 값만 예외다.
 
 const LABEL: Record<string, string> = {
-  label: "항목", type: "종류", strength: "지켜야 할 강점", title: "제목", summary: "요약", name: "이름", goals: "목표", pains: "불편", behaviors: "행동", reason: "이유",
+  label: "항목", text: "아이디어", opportunity: "기회영역", hmw: "HMW", features: "핵심 기능", areas: "기회영역·HMW", concepts: "컨셉", type: "종류", strength: "지켜야 할 강점", title: "제목", summary: "요약", name: "이름", goals: "목표", pains: "불편", behaviors: "행동", reason: "이유",
   problem: "문제 정의", insights: "핵심 인사이트", proposals: "제안", limits: "한계", mvp: "MVP 추천 기능", nice: "하면 좋은 기능", items: "",
 };
-const HIDDEN = new Set(["ids", "support", "counter", "mixed", "text", "verdict"]);
+// 사람이 글로 고치지 않는 것. 정해진 값(범위, 태그, 투표, 고르기)은 전용 단추로 고치고, 번호와 소속은 고칠 수 없다.
+const HIDDEN = new Set(["ids", "support", "counter", "mixed", "verdict", "scope", "tag", "votes", "pick", "mine", "area", "themes", "theme", "know", "draft", "mvp", "nice"]);
 const STALE: Record<string, string> = {
   interviews: "인터뷰가 바뀌었어요.",
   hypotheses: "가설이 바뀌었어요.",
   upstream: "앞 단계의 결과가 바뀌었어요.",
-  old: "코드와 테마 종류가 생기기 전에 만든 결과예요. 다시 만들면 발언마다 코드를 붙여 테마로 모으고, 테마마다 불편·니즈·장점을 붙여요.",
+  old: "새 방식이 생기기 전에 만든 결과예요.",
 };
 
 type Json = string | number | Json[] | { [key: string]: Json };
@@ -29,6 +30,8 @@ const isList = (v: Json): v is string[] => Array.isArray(v) && v.every((x) => ty
 function Fields({ value, path, onChange, disabled, labels }: { value: Json; path: string; onChange: (next: Json) => void; disabled: boolean; labels: Record<string, string> }) {
   const LABEL = labels;
   if (typeof value === "number") return null; // 숫자(행동 변수의 정도)는 고치지 않는다
+  // 번호 목록(컨셉이 가리키는 아이디어 번호)은 고치지 않는다. 비어 있어도 글자 목록으로 보지 않는다.
+  if (Array.isArray(value) && path.endsWith(".ideas") && !value.some((x) => x && typeof x === "object")) return null;
   // 테마 종류는 글자를 쓰지 않고 정해진 세 값에서 고른다(서버도 세 값만 받는다).
   if (typeof value === "string" && path.endsWith(".type"))
     return (
@@ -102,7 +105,7 @@ function Fields({ value, path, onChange, disabled, labels }: { value: Json; path
         </div>
       )}
       {Object.entries(value)
-        .filter(([k]) => !HIDDEN.has(k))
+        .filter(([k]) => !HIDDEN.has(k) && !(k === "text" && "support" in value))
         // DB(jsonb)는 열쇠 순서를 지키지 않는다. 테마(items)를 코드(codes)보다 먼저 보여 준다.
         .sort(([x], [y]) => Number(y === "items") - Number(x === "items"))
         .map(([k, v]) => (
@@ -126,6 +129,7 @@ export function ResultBar({
   hasPrevious,
   labels,
   note,
+  only,
   children,
 }: {
   project: string;
@@ -138,6 +142,7 @@ export function ResultBar({
   hasPrevious?: boolean; // 다시 만들기 직전의 내용이 있는가(되돌리기)
   labels?: Record<string, string>; // 고치는 칸의 이름을 이 결과에 맞게 바꾼다(예: title → 테마 이름)
   note?: string; // 고치는 화면 맨 위의 안내
+  only?: string[]; // 결과의 이 부분만 고친다(예: ["concepts"]). 나머지는 보내지 않아 그대로 남는다
   children: ReactNode;
 }) {
   const [draft, setDraft] = useState<Json | null>(null); // null이 아니면 고치는 중
@@ -221,7 +226,7 @@ export function ResultBar({
                   이전으로 되돌리기
                 </button>
               )}
-              <button type="button" className="link tap" disabled={making} onClick={() => setDraft(structuredClone(body) as Json)}>
+              <button type="button" className="link tap" disabled={making} onClick={() => setDraft((only ? Object.fromEntries(Object.entries(body as Record<string, Json>).filter(([k]) => only.includes(k))) : structuredClone(body)) as Json)}>
                 수정
               </button>
             </>

@@ -6,15 +6,16 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 // 주소의 ?tab=도 함께 바꿔서 새로 고치거나 주소를 공유해도 같은 탭이 열린다.
 const Active = createContext("top");
 
-export function InsightTabs({ initial, base, tabs, children }: { initial: string; base: string; tabs: string[][]; children: ReactNode }) {
+// first: 주소에 ?tab=을 붙이지 않는 첫 탭의 이름(인사이트는 top).
+export function InsightTabs({ initial, base, tabs, first = "top", label = "인사이트 보기", children }: { initial: string; base: string; tabs: string[][]; first?: string; label?: string; children: ReactNode }) {
   const [active, setActive] = useState(initial);
   const pick = (key: string) => {
     setActive(key);
-    window.history.replaceState(null, "", key === "top" ? base : `${base}?tab=${key}`);
+    window.history.replaceState(null, "", key === first ? base : `${base}?tab=${key}`);
   };
   return (
     <Active.Provider value={active}>
-      <div className="tabs" role="tablist" aria-label="인사이트 보기">
+      <div className="tabs" role="tablist" aria-label={label}>
         {tabs.map(([key, label]) => (
           <button key={key} type="button" role="tab" id={`tab-${key}`} className="chip" aria-selected={key === active} aria-controls={`panel-${key}`} onClick={() => pick(key)}>
             {label}

@@ -1,5 +1,6 @@
 import "server-only";
 import { getFull, getProject, getResults } from "./data";
+import { isIdeation } from "./ideas";
 import { AVAILABLE, hypothesesMark, interviewsChange, interviewsMark, statusOf, stepsFor, type Kind, type Now, type Status } from "./results";
 
 // 프로젝트 화면들이 함께 쓰는 "지금 상태": 인터뷰, 결과, 단계마다 최신인지.
@@ -14,9 +15,11 @@ export async function getState(project: string) {
   // 테마 종류(불편·니즈·장점)가 없는 것도 같은 식으로 본다.
   const body = results.insights?.body as { codes?: unknown; items?: { type?: unknown }[] } | undefined;
   const oldInsights = !!body && (!body.codes || (body.items ?? []).some((item) => !item.type));
+  // 아이디어·컨셉 단계가 생기기 전에 만든 기능 결과(MVP만 있음)도 같은 식으로 본다.
+  const oldFeatures = !!results.features && !isIdeation(results.features.body);
   const status = (kind: Kind): { status: Status; reason?: string } => {
     const s = statusOf(kind, now);
-    return kind === "insights" && oldInsights && s.status === "fresh" ? { status: "stale", reason: "old" } : s;
+    return ((kind === "insights" && oldInsights) || (kind === "features" && oldFeatures)) && s.status === "fresh" ? { status: "stale", reason: "old" } : s;
   };
   const steps = stepsFor(hypotheses.length > 0, AVAILABLE).map((kind) => ({ kind, status: status(kind).status, edited: results[kind]?.edited ?? false }));
   // 이미 만든 결과가 있는데 그 뒤로 인터뷰 목록이 바뀌었는가. added: 새 인터뷰가 있어요 / changed: 지웠거나 바뀌었어요 / false

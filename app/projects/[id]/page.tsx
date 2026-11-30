@@ -6,6 +6,7 @@ import { EmptyCard, PageHead } from "@/components/Page";
 import { Pipeline } from "@/components/Pipeline";
 import { Bone } from "@/components/Skeletons";
 import { TypePill } from "@/components/ThemeType";
+import { isIdeation, mvpOf } from "@/lib/ideas";
 import { getState } from "@/lib/pipeline";
 import { VERDICT_LABEL, rankInsights, verdictOf, type Bodies, type Kind } from "@/lib/results";
 
@@ -42,13 +43,13 @@ export default function Home({ params }: { params: Params }) {
 }
 
 // 미리보기 카드: 제목 + [열기] + 내용. 아직 없으면 안내 한 줄.
-function Preview({ title, href, empty, children }: { title: string; href: string; empty: string; children?: ReactNode }) {
+function Preview({ title, href, empty, open = "열기", children }: { title: string; href: string; empty: string; open?: string; children?: ReactNode }) {
   return (
     <section className="card">
       <div className="card-h">
         <h2>{title}</h2>
         <Link href={href} className="link">
-          열기
+          {open}
         </Link>
       </div>
       {children ?? <span className="s13 muted">{empty}</span>}
@@ -122,7 +123,7 @@ async function Body({ params }: { params: Params }) {
     { label: "인터뷰", href: `${base}/interviews`, pill: "p-done", text: "완료", note: `${transcripts.length}건`, redo: false },
     { label: "인사이트", href: `${base}/insights`, ...cell("insights", results.insights ? day(results.insights.updatedAt) : "") },
     { label: "페르소나", href: `${base}/personas`, ...cell("persona_goal", personas ? `${personas.items.length}명` : "") },
-    { label: "기능 도출", href: `${base}/features`, ...cell("features", features ? `MVP ${features.mvp.length}개` : "") },
+    { label: "아이디어·컨셉", href: `${base}/features`, ...cell("features", isIdeation(features) ? `아이디어 ${features.ideas.length}개` : features ? `MVP ${features.mvp.length}개` : "") },
     { label: "결론", href: `${base}/conclusion`, ...cell("conclusion", results.conclusion ? day(results.conclusion.updatedAt) : "") },
   ];
   const redo = progress.some((p) => p.redo) || (!!results.hypotheses && status("hypotheses").status === "stale");
@@ -238,9 +239,12 @@ async function Body({ params }: { params: Params }) {
               </div>
             ))}
         </Preview>
-        <Preview title="MVP 추천 기능" href={`${base}/features`} empty="아직 없어요.">
+        {/* MVP 추천 기능 = 첫 번째 컨셉(현재 + 필수)의 핵심 기능 */}
+        <Preview title="MVP 추천 기능" href={`${base}/features?tab=concepts`} open="컨셉 3개 보기" empty="아직 없어요.">
+          {features && isIdeation(features) && features.concepts[0] && <span className="s13 muted break-words">컨셉 ① {features.concepts[0].name}</span>}
+          {/* 컨셉을 사람이 고쳤을 수 있으므로 저장된 mvp가 아니라 지금의 컨셉 ①에서 꺼낸다 */}
           {features &&
-            features.mvp.map((f, i) => (
+            (isIdeation(features) ? mvpOf(features.concepts) : features.mvp).map((f, i) => (
               <div key={i} className="row">
                 <span className="rank" style={{ fontSize: 14 }} aria-hidden="true">
                   {i + 1}
