@@ -199,15 +199,17 @@ export default function Landing() {
         {/* 1. 첫 화면 */}
         <section className="lhero">
           <div className="lwrap lhero-in">
-            <div className="flex min-w-0 flex-col items-start gap-7">
-              <h1>
-                전사본만 올리세요.
-                <br />
-                리서치 정리는
-                <br />
-                <em>Opidence</em>가 할게요.
-              </h1>
-              <p className="llead">흩어진 인터뷰를 한곳에 모아 가설 확인부터 인사이트, 페르소나, 아이디어, 컨셉까지 이어서 정리해요. 모든 결과에는 원문 근거가 붙고, 직접 확인하고 고칠 수 있어요.</p>
+            <h1>
+              리서치 A to Z
+              <br />
+              <em>Opidence</em>로 빠르고 똑똑하게
+            </h1>
+            <Character name="upload" className="lhero-ch" />
+            <div className="lhero-body">
+              {/* 넓은 화면에서는 문장마다 한 줄(두 줄), 좁은 화면에서는 이어서 흐른다 */}
+              <p className="llead">
+                <span>인터뷰를 한곳에 모아 가설 확인부터 인사이트, 페르소나, 아이디어, 컨셉까지 이어서 정리해요.</span> <span>모든 결과에는 원문 근거가 붙고, 직접 확인하고 고칠 수 있어요.</span>
+              </p>
               <div className="flex flex-wrap gap-3">
                 <Link href="/projects" className="btn lbtn">
                   시작하기
@@ -217,7 +219,6 @@ export default function Landing() {
                 </a>
               </div>
             </div>
-            <Character name="upload" className="lhero-ch" />
           </div>
         </section>
 
