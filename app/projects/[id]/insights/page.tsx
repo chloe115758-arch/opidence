@@ -10,44 +10,48 @@ import { participantsOf } from "@/lib/evidence";
 
 // 인사이트: 주제별 묶음과 근거 인용(프로토타입의 인사이트 화면 모양).
 // 제목과 설명은 바로 그리고, 로그인 세션을 읽는 부분(머리줄 버튼, 묶음 목록)은 각각 Suspense 안에서 읽는다.
-export default function Insights() {
+type Params = Promise<{ id: string }>;
+
+export default function Insights({ params }: { params: Params }) {
   return (
     <>
       <PageHead title="인사이트" sub="인터뷰에서 나온 이야기를 주제별로 묶었어요. 한 줄을 누르면 근거 인용이 펼쳐져요.">
         <Suspense fallback={null}>
-          <HeadActions />
+          <HeadActions params={params} />
         </Suspense>
       </PageHead>
       <Suspense fallback={<InsightListSkeleton />}>
-        <InsightList />
+        <InsightList params={params} />
       </Suspense>
     </>
   );
 }
 
 // 인사이트가 있을 때만 머리줄에 [다시 분석하기] [리포트에 담기]를 둔다. 없으면 빈 상태 카드 안에 [분석하기]가 있다.
-async function HeadActions() {
+async function HeadActions({ params }: { params: Params }) {
   await connection();
-  const [insights, remaining] = await Promise.all([getInsights(), getRemainingAnalyses()]);
+  const { id } = await params;
+  const [insights, remaining] = await Promise.all([getInsights(id), getRemainingAnalyses()]);
   if (insights.length === 0) return null;
   return (
     <>
-      <Analyze remaining={remaining} hasInsights />
-      <Link href="/report" className="btn self-start">
+      <Analyze project={id} remaining={remaining} hasInsights />
+      <Link href={`/projects/${id}/report`} className="btn self-start">
         리포트에 담기
       </Link>
     </>
   );
 }
 
-async function InsightList() {
+async function InsightList({ params }: { params: Params }) {
   await connection();
-  const [transcripts, insights, remaining] = await Promise.all([getTranscripts(), getInsights(), getRemainingAnalyses()]);
+  const { id } = await params;
+  const [transcripts, insights, remaining] = await Promise.all([getTranscripts(id), getInsights(id), getRemainingAnalyses()]);
 
   if (transcripts.length === 0)
     return (
       <EmptyCard ill="group" title="아직 인사이트가 없어요" desc="인터뷰를 올리면 비슷한 발언을 주제별로 묶고 근거 인용을 붙여요.">
-        <Link href="/" className="btn">
+        <Link href={`/projects/${id}/interviews`} className="btn">
           인터뷰 올리기
         </Link>
       </EmptyCard>
@@ -58,7 +62,7 @@ async function InsightList() {
         ill="group"
         title="아직 인사이트가 없어요"
         desc={`인터뷰 ${transcripts.length}건이 준비됐어요. 분석하면 비슷한 발언을 주제별로 묶고 근거 인용을 붙여요. 묶을 만한 주제가 없으면 분석해도 비어 있을 수 있어요.`}
-        extra={<Analyze remaining={remaining} hasInsights={false} />}
+        extra={<Analyze project={id} remaining={remaining} hasInsights={false} />}
       />
     );
 
@@ -113,7 +117,7 @@ async function InsightList() {
                 {insight.evidence.length === 0 ? (
                   <p className="m-0 text-fg-2">이 묶음에는 연결된 발언이 없어요.</p>
                 ) : (
-                  insight.evidence.map((e) => <Quote key={e.id} checked={e} />)
+                  insight.evidence.map((e) => <Quote key={e.id} project={id} checked={e} />)
                 )}
               </div>
             </details>

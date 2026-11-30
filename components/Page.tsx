@@ -35,7 +35,8 @@ export function EmptyCard({ ill, title, desc, extra, children }: { ill: keyof ty
 
 // 잠금 화면(페르소나, 기능 도출, 결론)의 내용. 칩은 실제 상태다: 인터뷰와 인사이트가 있는지에 따라 문구와 버튼이 달라진다.
 // topic은 조사를 붙인 이름이다(예: "페르소나는").
-export function LockedCard({ title, topic, interviews, insights }: { title: string; topic: string; interviews: number; insights: number }) {
+// base는 프로젝트 주소(/projects/[id])다.
+export function LockedCard({ base, title, topic, interviews, insights }: { base: string; title: string; topic: string; interviews: number; insights: number }) {
   const step = interviews === 0 ? "interviews" : insights === 0 ? "insights" : "soon";
   return (
     <EmptyCard
@@ -59,12 +60,12 @@ export function LockedCard({ title, topic, interviews, insights }: { title: stri
       }
     >
       {step === "interviews" && (
-        <Link className="btn" href="/">
+        <Link className="btn" href={`${base}/interviews`}>
           인터뷰 올리기
         </Link>
       )}
       {step === "insights" && (
-        <Link className="btn sec" href="/insights">
+        <Link className="btn sec" href={`${base}/insights`}>
           인사이트로 가기
         </Link>
       )}

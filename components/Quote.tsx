@@ -4,7 +4,7 @@ import type { Checked } from "@/lib/evidence";
 // 인용 카드(.quote). 문장은 AI 출력이 아니라 저장된 원문에서 ID로 찾아 보여 준다. 왼쪽 파란 세로 띠는 인용 표시다.
 // checked는 원문 대조를 거친 결과다(lib/evidence.ts). 이 카드는 대조하지 않고 그 결과만 그린다.
 // n을 주면 번호가 붙고, 답변 문장의 번호 링크(#cite-n)가 이 카드를 가리킨다. 번호를 눌러 선택된 카드(:target)는 테두리로 강조한다.
-export function Quote({ checked, n }: { checked: Checked; n?: number }) {
+export function Quote({ project, checked, n }: { project: string; checked: Checked; n?: number }) {
   const { id } = checked;
   const anchor = n ? `cite-${n}` : undefined;
 
@@ -30,7 +30,7 @@ export function Quote({ checked, n }: { checked: Checked; n?: number }) {
             {n && <span className="mr-2 rounded-md bg-accent px-1.5 py-0.5 font-semibold text-on-accent">{n}</span>}
             참가자 {u.label} · {u.id}
           </span>
-          <Link className="link tap-y" href={`/transcripts/${u.label}?u=${u.id}#${u.id}`}>
+          <Link className="link tap-y" href={`/projects/${project}/interviews/${u.label}?u=${u.id}#${u.id}`}>
             원문 보기 →
           </Link>
         </div>

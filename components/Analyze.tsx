@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { analyze } from "@/app/(project)/insights/actions";
+import { analyze } from "@/app/projects/[id]/insights/actions";
 import { networkFailure } from "@/lib/network-failure";
 import { Banner, Button } from "./ui";
 
@@ -11,7 +11,7 @@ const SLOW_AFTER = 30;
 // 분석 버튼, 오늘 남은 횟수, 진행 문구, 실패 안내. 인사이트가 있으면 머리줄 오른쪽([다시 분석하기]), 없으면 빈 상태 카드 안([분석하기])에 놓인다.
 // 리서치 질문 입력칸은 가설 판정(5단계)에서 가설로 다시 만든다. 그때까지 화면에서 뺐다(서버 액션은 질문 없이 부른다).
 // 호출이 한 번이라 중간 진행률은 알 수 없다. 고정 문구와 지난 시간만 보여 준다.
-export function Analyze({ remaining, hasInsights }: { remaining: number; hasInsights: boolean }) {
+export function Analyze({ project, remaining, hasInsights }: { project: string; remaining: number; hasInsights: boolean }) {
   const [failed, setFailed] = useState<{ message: string; retry: boolean } | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [pending, start] = useTransition();
@@ -29,7 +29,7 @@ export function Analyze({ remaining, hasInsights }: { remaining: number; hasInsi
     setSeconds(0);
     start(async () => {
       try {
-        const result = await analyze();
+        const result = await analyze(project);
         if (!result.ok) setFailed({ message: result.message, retry: result.retry });
       } catch {
         const f = networkFailure("analysis");

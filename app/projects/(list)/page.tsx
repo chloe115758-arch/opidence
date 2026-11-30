@@ -45,15 +45,16 @@ async function ProjectList() {
   return (
     <ul className="pgrid m-0 list-none p-0">
       {list.map((p) => (
-        // 프로젝트 안 화면은 다음 기능 단계에서 잇는다. 그때 카드를 링크로 바꾼다.
-        <li key={p.id} className="pcard">
-          <b className="break-words" style={{ fontSize: 16 }}>
-            {p.name}
-          </b>
-          <span className="muted s13 break-words">{p.purpose || "리서치 목적을 아직 쓰지 않았어요"}</span>
-          <span className="small muted">
-            인터뷰 {p.interviews}건 · 가설 {p.hypotheses}개
-          </span>
+        <li key={p.id} className="min-w-0">
+          <Link href={`/projects/${p.id}`} className="pcard h-full">
+            <b className="break-words" style={{ fontSize: 16 }}>
+              {p.name}
+            </b>
+            <span className="muted s13 break-words">{p.purpose || "리서치 목적을 아직 쓰지 않았어요"}</span>
+            <span className="small muted">
+              인터뷰 {p.interviews}건 · 가설 {p.hypotheses}개
+            </span>
+          </Link>
         </li>
       ))}
     </ul>

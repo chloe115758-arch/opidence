@@ -27,3 +27,6 @@ export function cleanProject(raw: unknown): { ok: true; project: ProjectInput } 
   if (tooLong) return { ok: false, message: `${tooLong.n}번째 가설은 ${MAX_HYPOTHESIS}자까지 쓸 수 있어요. 지금은 ${tooLong.h.length}자예요.` };
   return { ok: true, project: { name: n, purpose: p, hypotheses: filled.map((x) => x.h) } };
 }
+
+// 주소와 서버 액션이 받은 프로젝트 id가 uuid 모양인지. 아니면 DB에 묻지 않고 "없는 프로젝트"로 본다.
+export const isProjectId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);

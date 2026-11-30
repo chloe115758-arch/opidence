@@ -7,9 +7,9 @@ export default function NotFound() {
     <div className="app bare">
       <main>
         <div className="wrap">
-          <EmptyCard ill="search" title="페이지를 찾을 수 없어요" desc="주소가 잘못됐거나 옮겨진 페이지예요. 인터뷰 목록에서 다시 시작해 주세요.">
-            <Link href="/" className="btn sec">
-              인터뷰 목록으로 돌아가기
+          <EmptyCard ill="search" title="페이지를 찾을 수 없어요" desc="주소가 잘못됐거나, 지웠거나, 볼 수 없는 프로젝트예요. 프로젝트 목록에서 다시 시작해 주세요.">
+            <Link href="/projects" className="btn sec">
+              프로젝트 목록으로
             </Link>
           </EmptyCard>
         </div>

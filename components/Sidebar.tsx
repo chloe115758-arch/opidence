@@ -1,30 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Suspense, useTransition } from "react";
+import { useParams, usePathname, useRouter } from "next/navigation";
+import { Suspense, useTransition, type ReactNode } from "react";
 import { startOver } from "@/app/actions";
 
-// 메뉴 8개(design-handoff.md). 주소는 프로젝트 안으로 옮길 때 함께 바꾼다.
+// 메뉴 8개(design-handoff.md). 주소는 /projects/[id] 아래다. 빈 문자열은 프로젝트 홈.
 const items = [
-  { href: "/home", label: "홈" },
-  { href: "/", label: "인터뷰" },
-  { href: "/insights", label: "인사이트" },
-  { href: "/personas", label: "페르소나" },
-  { href: "/features", label: "기능 도출" },
-  { href: "/conclusion", label: "결론" },
-  { href: "/ask", label: "검색 · 찾기" },
-  { href: "/report", label: "리포트" },
+  { path: "", label: "홈" },
+  { path: "/interviews", label: "인터뷰" },
+  { path: "/insights", label: "인사이트" },
+  { path: "/personas", label: "페르소나" },
+  { path: "/features", label: "기능 도출" },
+  { path: "/conclusion", label: "결론" },
+  { path: "/ask", label: "검색 · 찾기" },
+  { path: "/report", label: "리포트" },
 ];
 
-// 원문 보기(/transcripts/…)는 인터뷰 메뉴에 속한다.
-const activeHref = (pathname: string) =>
-  pathname.startsWith("/transcripts") ? "/" : (items.find(({ href }) => href !== "/" && pathname.startsWith(href))?.href ?? "/");
+// 지금 주소가 속한 메뉴. 원문 보기(/interviews/A)는 인터뷰, 목적·가설 고치기(/edit)는 홈에 속한다.
+export const activePath = (rest: string) => items.find(({ path }) => path !== "" && rest.startsWith(path))?.path ?? "";
 
 function NavLinks() {
-  const active = activeHref(usePathname());
-  return items.map(({ href, label }) => (
-    <Link key={href} href={href} className="nav" aria-current={href === active ? "page" : undefined}>
+  const { id } = useParams<{ id: string }>();
+  const base = `/projects/${id}`;
+  const active = activePath(usePathname().slice(base.length));
+  return items.map(({ path, label }) => (
+    <Link key={path} href={base + path} className="nav" aria-current={path === active ? "page" : undefined}>
       <i aria-hidden="true" />
       {label}
     </Link>
@@ -34,12 +35,14 @@ function NavLinks() {
 // 개발용. 실제 사용자가 누르면 올려 둔 것을 잃으므로 배포 빌드에는 넣지 않는다(서버 액션도 배포에서는 거부한다).
 // 익명 로그인이라 로그아웃은 "새로 시작"과 같다: 올려 둔 것을 이 브라우저에서 다시 볼 수 없으므로 먼저 확인받는다.
 function StartOver() {
+  const router = useRouter();
   const [pending, start] = useTransition();
   const onClick = () => {
-    if (!window.confirm("새로 시작하면 지금 올린 인터뷰와 인사이트를 이 브라우저에서 다시 볼 수 없어요. 되돌릴 수 없어요. 새로 시작할까요?")) return;
+    if (!window.confirm("새로 시작하면 지금 만든 프로젝트와 올린 인터뷰를 이 브라우저에서 다시 볼 수 없어요. 되돌릴 수 없어요. 새로 시작할까요?")) return;
     start(async () => {
       const ok = await startOver().catch(() => false);
-      if (!ok) window.alert("새로 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      if (ok) router.push("/projects"); // 지금 프로젝트는 더 볼 수 없으므로 목록으로 간다
+      else window.alert("새로 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     });
   };
   return (
@@ -51,16 +54,17 @@ function StartOver() {
   );
 }
 
-// 프로젝트 이름 줄은 화면이 프로젝트에 속하게 되면 채운다(지금은 비워 둔다).
-export function Sidebar() {
+// name: 프로젝트 이름(서버에서 읽어 넘긴다).
+export function Sidebar({ name }: { name: ReactNode }) {
   return (
     <aside className="side">
       <div className="brand">
         <b>Opidence</b>
+        {name}
       </div>
       <nav aria-label="주 메뉴" style={{ display: "contents" }}>
         {/* 주소를 읽는 부분만 Suspense 안에 둔다(주소가 정해지지 않은 화면의 미리 그리기를 막지 않게) */}
-        <Suspense fallback={items.map(({ href, label }) => <Link key={href} href={href} className="nav"><i aria-hidden="true" />{label}</Link>)}>
+        <Suspense fallback={items.map(({ path, label }) => <span key={path} className="nav"><i aria-hidden="true" />{label}</span>)}>
           <NavLinks />
         </Suspense>
       </nav>

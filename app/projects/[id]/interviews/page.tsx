@@ -5,21 +5,23 @@ import { loadSamples, remove } from "@/app/actions";
 import { EmptyCard, PageHead } from "@/components/Page";
 import { TranscriptListSkeleton, UploadBoxSkeleton } from "@/components/Skeletons";
 import { ActionButton, UploadForm } from "@/components/Upload";
-import { getTranscripts } from "@/lib/data";
+import { getTranscripts, getUsedLabels } from "@/lib/data";
 import { MAX_CHARS, MAX_TRANSCRIPTS } from "@/lib/transcript";
 
 // 인터뷰: 올리기 카드 + 올린 인터뷰 목록(프로토타입의 인터뷰 화면).
 // 제목은 데이터가 없어도 바로 그린다. 로그인 세션을 확인하는 부분(남은 자리, 목록)만 Suspense 안에서 읽는다.
 // 각 구역은 맨 앞에서 connection()을 기다려 "요청이 올 때 그리는 부분"임을 알린다(개발 서버의 Date.now() 경고를 없앤다).
-export default function Interviews() {
+type Params = Promise<{ id: string }>;
+
+export default function Interviews({ params }: { params: Params }) {
   return (
     <>
       <PageHead title="인터뷰" sub="올린 인터뷰는 모두 같은 형식으로 정리돼요." />
       <Suspense fallback={<UploadBoxSkeleton />}>
-        <UploadBox />
+        <UploadBox params={params} />
       </Suspense>
       <Suspense fallback={<TranscriptListSkeleton />}>
-        <TranscriptList />
+        <TranscriptList params={params} />
       </Suspense>
     </>
   );
@@ -29,7 +31,7 @@ export default function Interviews() {
 const guide = (
   <ul className="s13 m-0 flex list-disc flex-col gap-1 pl-5 text-fg-2">
     <li>
-      txt 파일을 최대 {MAX_TRANSCRIPTS}건까지 올릴 수 있어요. 한 파일은 {MAX_CHARS.toLocaleString()}자(녹음 약 35분)까지예요.
+      txt 파일을 모든 프로젝트를 합쳐 {MAX_TRANSCRIPTS}건까지 올릴 수 있어요. 한 파일은 {MAX_CHARS.toLocaleString()}자(녹음 약 35분)까지예요.
     </li>
     <li>전화번호·이메일·주민등록번호처럼 보이는 내용이 있으면 올리기 전에 알려 드려요.</li>
     <li className="font-semibold text-fg">본문의 이름은 직접 확인해 주세요. 이름은 자동으로 찾지 못해요.</li>
@@ -42,15 +44,18 @@ const guide = (
   </ul>
 );
 
-async function UploadBox() {
+async function UploadBox({ params }: { params: Params }) {
   await connection();
-  const list = await getTranscripts();
-  return <UploadForm remaining={Math.max(0, MAX_TRANSCRIPTS - list.length)} empty={list.length === 0} sample={loadSamples} guide={guide} />;
+  const { id } = await params;
+  // 남은 자리는 사용자 전체 기준이다(10건 제한이 아직 프로젝트 단위가 아니다). 다른 프로젝트의 인터뷰도 자리를 쓴다.
+  const [list, used] = await Promise.all([getTranscripts(id), getUsedLabels()]);
+  return <UploadForm project={id} remaining={Math.max(0, MAX_TRANSCRIPTS - used.length)} empty={list.length === 0} sample={loadSamples.bind(null, id)} guide={guide} />;
 }
 
-async function TranscriptList() {
+async function TranscriptList({ params }: { params: Params }) {
   await connection();
-  const list = await getTranscripts();
+  const { id } = await params;
+  const list = await getTranscripts(id);
   if (list.length === 0)
     return <EmptyCard ill="upload" title="아직 올린 인터뷰가 없어요" desc="녹음을 전사한 txt 파일을 올려 주세요. 여러 개를 한꺼번에 올릴 수 있어요." />;
   return (
@@ -61,7 +66,7 @@ async function TranscriptList() {
       <ul className="list m-0 list-none p-0">
         {list.map((t) => (
           <li key={t.label} className="row flex-wrap" style={{ padding: "14px 0" }}>
-            <Link href={`/transcripts/${t.label}`} className="tap-y flex-none font-bold text-accent hover:underline" style={{ width: 84 }}>
+            <Link href={`/projects/${id}/interviews/${t.label}`} className="tap-y flex-none font-bold text-accent hover:underline" style={{ width: 84 }}>
               참가자 {t.label}
             </Link>
             {/* 좁은 화면에서는 인터뷰이 정보를 아랫줄로 내린다(지우기 버튼이 있어 한 줄에 다 들어가지 않는다) */}
@@ -71,7 +76,7 @@ async function TranscriptList() {
             <span className="ml-auto flex-none">
             <ActionButton
               variant="text"
-              action={remove.bind(null, t.label)}
+              action={remove.bind(null, id, t.label)}
               confirm={`참가자 ${t.label} 인터뷰를 지울까요? 발언 ${t.total}개와, 이 발언을 쓴 근거가 함께 사라져요. 묶음은 남아요. 지우면 되돌릴 수 없어요.`}
             >
               지우기

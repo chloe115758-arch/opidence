@@ -6,6 +6,7 @@ import { cleanQuestions, parseAnswers, parseClusters } from "@/lib/cluster";
 import { checkEvidence } from "@/lib/evidence";
 import { signedIn } from "@/lib/auth";
 import { failure, failureFromError } from "@/lib/failure";
+import { isProjectId } from "@/lib/project";
 import { buildQuestionRows } from "@/lib/questionRows";
 import { DAILY_ANALYSES, loadForAnalysis } from "@/lib/store";
 import { createClient } from "@/lib/supabase/server";
@@ -15,14 +16,14 @@ export type AnalyzeResult = { ok: true } | { ok: false; message: string; retry: 
 
 // questions: 리서치 질문(선택, 최대 3개). 없으면 지금까지처럼 알아서 묶고(프롬프트 v1), 있으면 질문마다 답·반대·섞인 말을 정리한다(프롬프트 v2).
 // 화면이 보낸 질문은 믿지 않고 서버가 다시 검사한다.
-export async function analyze(rawQuestions?: string[]): Promise<AnalyzeResult> {
+export async function analyze(project: string, rawQuestions?: string[]): Promise<AnalyzeResult> {
   const fail = (message: string, retry = false): AnalyzeResult => ({ ok: false, message, retry });
   // 개발 환경에서만 원인(키, 모델 이름, 크레딧)을 문구에 쓴다. 배포에서는 서버 기록(console.error)에만 남는다.
   const dev = process.env.NODE_ENV !== "production";
   const fromFailure = (f: ReturnType<typeof failure>) => fail(f.message, f.retry);
 
   const db = await createClient();
-  if (!(await signedIn(db))) return fail("전사본을 먼저 올려 주세요.");
+  if (!isProjectId(project) || !(await signedIn(db))) return fail("인터뷰를 먼저 올려 주세요.");
 
   const cleaned = cleanQuestions(rawQuestions);
   if (!cleaned.ok) return fail(cleaned.message);
@@ -31,18 +32,18 @@ export async function analyze(rawQuestions?: string[]): Promise<AnalyzeResult> {
   const config = aiConfig();
   if (!config) return fromFailure(failure("setup", { task: "analysis", dev }));
 
-  const { transcripts, pk } = await loadForAnalysis(db);
-  if (transcripts.length === 0) return fail("전사본을 먼저 올려 주세요.");
+  const { transcripts, pk } = await loadForAnalysis(db, project);
+  if (transcripts.length === 0) return fail("인터뷰를 먼저 올려 주세요.");
   const prompt = await loadPrompt(questions.length > 0 ? "v2" : "v1");
   // 기존 묶음이 있을 때만 실패 문구에 "기존 묶음은 그대로 있어요"를 붙인다(없는데 그렇게 말하면 어색하다).
-  const { count: insightCount } = await db.from("insights").select("id", { count: "exact" }).limit(1);
+  const { count: insightCount } = await db.from("insights").select("id", { count: "exact" }).eq("project_id", project).limit(1);
   const existing = (insightCount ?? 0) > 0;
 
   // OpenAI를 부르기 전에 기록부터 남긴다. 하루 10회 제한은 이 행을 넣을 때 DB가 건다.
   // 응답이 온 분석은 저장에 실패해도 1회로 센다. 응답이 오지 않은 실패(api_error)는 기록만 남고 횟수에서 빠진다.
   const { data: run, error: refused } = await db
     .from("analysis_runs")
-    .insert({ prompt_version: prompt.version, model: config.model })
+    .insert({ project_id: project, prompt_version: prompt.version, model: config.model })
     .select("id")
     .single();
   if (refused) {
@@ -57,7 +58,7 @@ export async function analyze(rawQuestions?: string[]): Promise<AnalyzeResult> {
       .update({ ...result, duration_ms: Date.now() - started })
       .eq("id", run.id);
     if (error) console.error("분석 기록 갱신 실패:", error.code, error.message);
-    revalidatePath("/insights"); // 남은 횟수 표시를 새로 고친다
+    revalidatePath(`/projects/${project}`, "layout"); // 인사이트, 남은 횟수, 홈·잠금 화면의 상태를 새로 고친다
   };
 
   let response;
@@ -86,7 +87,7 @@ export async function analyze(rawQuestions?: string[]): Promise<AnalyzeResult> {
       utterances: transcripts.flatMap((t) => t.utterances),
       pk,
     });
-    const { error: failedSave } = await db.rpc("replace_insights", { p_clusters: rows });
+    const { error: failedSave } = await db.rpc("replace_project_insights", { p_project: project, p_clusters: rows });
     if (failedSave) {
       console.error("인사이트 저장 실패:", failedSave.code, failedSave.message);
       await finish({ status: "save_error", ...tokens });
@@ -126,8 +127,8 @@ export async function analyze(rawQuestions?: string[]): Promise<AnalyzeResult> {
     }),
   }));
 
-  // 기존 인사이트·근거 삭제와 새 저장을 한 트랜잭션으로 한다. 실패하면 기존 것이 남는다.
-  const { error: failed } = await db.rpc("replace_insights", { p_clusters: payload });
+  // 이 프로젝트의 기존 인사이트·근거 삭제와 새 저장을 한 트랜잭션으로 한다(다른 프로젝트와 v1 행은 건드리지 않는다). 실패하면 기존 것이 남는다.
+  const { error: failed } = await db.rpc("replace_project_insights", { p_project: project, p_clusters: payload });
   if (failed) {
     console.error("인사이트 저장 실패:", failed.code, failed.message);
     await finish({ status: "save_error", ...tokens });

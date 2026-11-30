@@ -3,16 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { create } from "@/app/projects/actions";
+import { create, update } from "@/app/projects/actions";
 import { Banner, Button, toast } from "./ui";
 import { MAX_HYPOTHESES, MAX_HYPOTHESIS, MAX_NAME, MAX_PURPOSE, cleanProject } from "@/lib/project";
 
-// 새 프로젝트: 이름(필수), 리서치 목적(선택), 가설(선택, 3개까지). 규칙은 lib/project.ts 하나를 화면과 서버가 함께 쓴다.
-export function ProjectForm() {
+// 프로젝트 만들기와 고치기: 이름(필수), 리서치 목적(선택), 가설(선택, 3개까지). 규칙은 lib/project.ts 하나를 화면과 서버가 함께 쓴다.
+// project를 주면 고치는 화면이다(그 값으로 칸을 채우고, 저장하면 프로젝트 홈으로 돌아간다).
+export function ProjectForm({ project }: { project?: { id: string; name: string; purpose: string; hypotheses: string[] } }) {
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [purpose, setPurpose] = useState("");
-  const [hypotheses, setHypotheses] = useState<string[]>([""]);
+  const [name, setName] = useState(project?.name ?? "");
+  const [purpose, setPurpose] = useState(project?.purpose ?? "");
+  const [hypotheses, setHypotheses] = useState<string[]>(project?.hypotheses.length ? project.hypotheses : [""]);
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -24,14 +25,14 @@ export function ProjectForm() {
     setProblem(null);
     start(async () => {
       try {
-        const failed = await create(input);
-        if (failed) setProblem(failed);
+        const result = project ? await update(project.id, input) : await create(input);
+        if ("message" in result) setProblem(result.message);
         else {
-          router.push("/projects");
-          toast("프로젝트를 만들었어요");
+          router.push(`/projects/${result.id}`); // 만들면 바로 그 프로젝트의 홈으로 간다
+          toast(project ? "저장했어요" : "프로젝트를 만들었어요");
         }
       } catch {
-        setProblem("연결이 끊겨서 만들지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.");
+        setProblem(`연결이 끊겨서 ${project ? "저장하지" : "만들지"} 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.`);
       }
     });
   };
@@ -82,11 +83,11 @@ export function ProjectForm() {
       <div aria-live="polite" style={{ display: "contents" }}>{problem && <Banner alert>{problem}</Banner>}</div>
 
       <div className="acts" style={{ justifyContent: "flex-end" }}>
-        <Link href="/projects" className="btn sec">
+        <Link href={project ? `/projects/${project.id}` : "/projects"} className="btn sec">
           취소
         </Link>
         <Button type="submit" loading={pending}>
-          프로젝트 만들기
+          {project ? "저장" : "프로젝트 만들기"}
         </Button>
       </div>
     </form>

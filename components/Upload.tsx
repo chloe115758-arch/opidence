@@ -118,7 +118,8 @@ function confirmNotice({ position, total, savedSoFar }: AskRoles): string | unde
 
 // 여러 파일을 고르거나 끌어다 놓아 올린다. 정상 파일은 저장하고 나머지는 이유와 함께 알려 준다(규칙: lib/batch.ts).
 // empty: 올린 인터뷰가 아직 없다(샘플 불러오기 버튼을 보여 준다). sample: 샘플을 불러오는 서버 액션. guide: [형식 보기]로 펼치는 안내.
-export function UploadForm({ remaining, empty, sample, guide }: { remaining: number; empty: boolean; sample: () => Promise<Problem[]>; guide: ReactNode }) {
+// project: 올릴 프로젝트. remaining: 남은 자리(사용자 전체 10건 기준).
+export function UploadForm({ project, remaining, empty, sample, guide }: { project: string; remaining: number; empty: boolean; sample: () => Promise<Problem[]>; guide: ReactNode }) {
   const [showGuide, setShowGuide] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [outcome, setOutcome] = useState<BatchResult | null>(null);
@@ -137,7 +138,7 @@ export function UploadForm({ remaining, empty, sample, guide }: { remaining: num
         const inputs = await Promise.all(files.map(read));
         const result = await runBatch(inputs, remaining, {
           parse: (raw, roles) => parseTranscript(raw, "A", roles), // 서버로 보내기 전에 같은 검사를 먼저 한다. 서버도 다시 검사한다.
-          save: upload,
+          save: (text, roles) => upload(project, text, roles),
           askRoles: (ask) =>
             new Promise<Roles | null>((resolve) =>
               setAsking({

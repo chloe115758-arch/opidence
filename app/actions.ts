@@ -5,7 +5,8 @@ import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { ensureUser, signOut, signedIn } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { listTranscripts, saveTranscript } from "@/lib/store";
+import { isProjectId } from "@/lib/project";
+import { saveTranscript, usedLabels } from "@/lib/store";
 import type { Roles } from "@/lib/speakers";
 import { MAX_CHARS, TOO_LONG_FACT, parseForSave, parseTranscript, type Problem } from "@/lib/transcript";
 
@@ -15,7 +16,8 @@ import { MAX_CHARS, TOO_LONG_FACT, parseForSave, parseTranscript, type Problem }
 export type UploadResult = { problems: Problem[]; label?: string };
 
 // 업로드와 샘플 불러오기가 함께 쓰는 검사·저장 경로. 브라우저에서 검사했어도 여기서 다시 검사한다.
-async function save(raw: string, roles?: Roles): Promise<UploadResult> {
+async function save(project: string, raw: string, roles?: Roles): Promise<UploadResult> {
+  if (!isProjectId(project)) return { problems: [{ message: "프로젝트를 찾지 못했어요. 프로젝트 목록에서 다시 들어와 주세요." }] };
   const first = parseTranscript(raw, "A", roles);
   if (!first.ok) return { problems: first.problems }; // 형식이 틀리면 작업 공간(익명 사용자)도 만들지 않는다
   const db = await ensureUser();
@@ -23,10 +25,10 @@ async function save(raw: string, roles?: Roles): Promise<UploadResult> {
 
   // 라벨이 없는 파일은 지금 올라가 있는 라벨 중 비어 있는 글자를 붙인다. 동시에 올려 같은 글자를 잡으면 한 번 더 시도한다.
   for (let attempt = 0; ; attempt++) {
-    const used = first.autoLabel ? (await listTranscripts(db)).map((t) => t.label) : [];
+    const used = first.autoLabel ? await usedLabels(db) : []; // 라벨은 프로젝트가 달라도 겹칠 수 없어서 사용자의 라벨 전부를 본다
     const parsed = parseForSave(raw, used, roles);
     if (!parsed.ok) return { problems: parsed.problems };
-    const failure = await saveTranscript(db, parsed);
+    const failure = await saveTranscript(db, project, parsed);
     if (!failure) return { problems: [], label: parsed.label };
     if (!(first.autoLabel && failure.duplicate && attempt === 0)) return { problems: [{ message: failure.message }] };
   }
@@ -41,12 +43,12 @@ function cleanRoles(roles: unknown): Roles | undefined | null {
   return Object.fromEntries(entries) as Roles;
 }
 
-export async function upload(text: string, roles?: Roles): Promise<UploadResult> {
+export async function upload(project: string, text: string, roles?: Roles): Promise<UploadResult> {
   const clean = cleanRoles(roles);
   if (clean === null) return { problems: [{ message: "화자 역할을 읽지 못했어요. 화자를 다시 확인해 주세요." }] };
   if (typeof text !== "string" || text.length > MAX_CHARS * 2)
     return { problems: [{ message: `파일이 너무 커요. ${TOO_LONG_FACT}` }] };
-  return save(text, clean); // 화면을 새로 고치는 일은 파일 여러 개를 모두 올린 뒤 refreshAfterUpload가 한 번만 한다
+  return save(project, text, clean); // 화면을 새로 고치는 일은 파일 여러 개를 모두 올린 뒤 refreshAfterUpload가 한 번만 한다
 }
 
 // 올리기를 모두 마친 뒤 목록과 남은 자리를 새로 고친다(파일마다 새로 그리지 않는다).
@@ -54,12 +56,12 @@ export async function refreshAfterUpload(): Promise<void> {
   revalidatePath("/", "layout");
 }
 
-export async function loadSamples(): Promise<Problem[]> {
+export async function loadSamples(project: string): Promise<Problem[]> {
   const dir = path.join(process.cwd(), "data", "interviews");
   const names = (await fs.readdir(dir)).filter((name) => /^interview_[A-Z]\.txt$/.test(name)).sort();
   let problems: Problem[] = [];
   for (const name of names) {
-    problems = (await save(await fs.readFile(path.join(dir, name), "utf8"))).problems.map((p) => ({
+    problems = (await save(project, await fs.readFile(path.join(dir, name), "utf8"))).problems.map((p) => ({
       ...p,
       message: `${name}: ${p.message}`,
     }));
@@ -69,12 +71,12 @@ export async function loadSamples(): Promise<Problem[]> {
   return problems;
 }
 
-export async function remove(label: string): Promise<Problem[]> {
+export async function remove(project: string, label: string): Promise<Problem[]> {
   const db = await createClient();
-  if (typeof label !== "string" || !(await signedIn(db))) return [{ message: "지울 전사본을 찾지 못했어요. 화면을 새로 고쳐 보세요." }];
+  if (typeof label !== "string" || !isProjectId(project) || !(await signedIn(db))) return [{ message: "지울 인터뷰를 찾지 못했어요. 화면을 새로 고쳐 보세요." }];
   // 발언과 그 발언을 가리키는 근거는 DB의 on delete cascade로 함께 지워진다
-  const { error } = await db.from("transcripts").delete().eq("participant_label", label);
-  if (error) console.error("전사본 삭제 실패:", error.code, error.message);
+  const { error } = await db.from("transcripts").delete().eq("project_id", project).eq("participant_label", label);
+  if (error) console.error("인터뷰 삭제 실패:", error.code, error.message);
   revalidatePath("/", "layout");
   return error ? [{ message: "지우지 못했어요. 잠시 뒤 다시 시도해 주세요." }] : [];
 }

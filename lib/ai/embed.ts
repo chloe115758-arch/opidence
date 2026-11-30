@@ -39,8 +39,8 @@ export async function embedTexts(config: Config, texts: string[]): Promise<{ vec
 
 // 지금 모델로 임베딩이 없는 참가자 발언만 채운다. 첫 검색이면 전부, 이후에는 새로 올린 전사본의 발언만 만든다.
 // 동시에 두 번 실행돼도 이미 있는 행은 건너뛴다(저장이 중복을 무시한다).
-export async function ensureEmbeddings(db: SupabaseClient, config: Config): Promise<{ indexed: number; tokens: number }> {
-  const todo = await utterancesToEmbed(db, config.model);
+export async function ensureEmbeddings(db: SupabaseClient, project: string, config: Config): Promise<{ indexed: number; tokens: number }> {
+  const todo = await utterancesToEmbed(db, project, config.model);
   if (todo.length === 0) return { indexed: 0, tokens: 0 };
   const { vectors, tokens } = await embedTexts(config, todo.map((u) => u.text));
   await saveEmbeddings(db, config.model, todo.map((u, i) => ({ pk: u.pk, vector: vectors[i] })));

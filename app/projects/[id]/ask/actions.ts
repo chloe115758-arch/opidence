@@ -8,6 +8,7 @@ import { embedConfig, embedTexts, ensureEmbeddings } from "@/lib/ai/embed";
 import { MAX_QUESTION, parseAnswer } from "@/lib/answer";
 import { checkAnswer, type AnsweredSentence } from "@/lib/evidence";
 import { failure, failureFromError } from "@/lib/failure";
+import { isProjectId } from "@/lib/project";
 import { DAILY_SEARCHES, listTranscripts, loadForAnalysis, matchUtterances, utterancesById, utterancesByPk } from "@/lib/store";
 import { createClient } from "@/lib/supabase/server";
 import type { Utterance } from "@/lib/types";
@@ -19,7 +20,7 @@ export type AskResult =
   | { ok: true; sentences: AnsweredSentence[]; found: Utterance[]; indexed: number };
 
 // 버튼으로 실행한다. 질문과 답변 문장은 저장하지 않는다: search_runs에는 횟수·토큰·시간·번호만 남긴다.
-export async function ask(question: string): Promise<AskResult> {
+export async function ask(project: string, question: string): Promise<AskResult> {
   const fail = (message: string, retry = false): AskResult => ({ ok: false, message, retry });
   // 개발 환경에서만 원인(키, 모델 이름, 크레딧)을 문구에 쓴다. 배포에서는 서버 기록(console.error)에만 남는다.
   const dev = process.env.NODE_ENV !== "production";
@@ -29,7 +30,7 @@ export async function ask(question: string): Promise<AskResult> {
   if (q.length > MAX_QUESTION) return fail(`${MAX_QUESTION}자까지 쓸 수 있어요. 지금은 ${q.length}자예요.`);
 
   const db = await createClient();
-  if (!(await signedIn(db)) || (await listTranscripts(db)).length === 0) return fail("전사본을 먼저 올려 주세요.");
+  if (!isProjectId(project) || !(await signedIn(db)) || (await listTranscripts(db, project)).length === 0) return fail("인터뷰를 먼저 올려 주세요.");
 
   const config = aiConfig();
   const embedder = embedConfig();
@@ -39,7 +40,7 @@ export async function ask(question: string): Promise<AskResult> {
   // OpenAI를 부르기 전에 기록부터 남긴다. 하루 30회 제한은 이 행을 넣을 때 DB가 건다.
   const { data: run, error: refused } = await db
     .from("search_runs")
-    .insert({ prompt_version: prompt.version, model: config.model, embedding_model: embedder.model })
+    .insert({ project_id: project, prompt_version: prompt.version, model: config.model, embedding_model: embedder.model })
     .select("id")
     .single();
   if (refused) {
@@ -54,7 +55,7 @@ export async function ask(question: string): Promise<AskResult> {
       .update({ ...result, duration_ms: Date.now() - started })
       .eq("id", run.id);
     if (error) console.error("검색 기록 갱신 실패:", error.code, error.message);
-    revalidatePath("/ask"); // 남은 횟수와 "처음 한 번만 준비" 안내를 새로 고친다
+    revalidatePath(`/projects/${project}/ask`); // 남은 횟수와 "처음 한 번만 준비" 안내를 새로 고친다
   };
 
   // 실패했을 때도 여기까지 쓴 토큰과 새로 만든 발언 수는 기록한다.
@@ -64,17 +65,17 @@ export async function ask(question: string): Promise<AskResult> {
   let found: Utterance[];
   let response: Awaited<ReturnType<typeof requestAnswer>>;
   try {
-    const indexed = await ensureEmbeddings(db, embedder);
+    const indexed = await ensureEmbeddings(db, project, embedder);
     spent.indexed_count = indexed.indexed;
     spent.embed_tokens = indexed.tokens;
     const query = await embedTexts(embedder, [q]);
     spent.embed_tokens += query.tokens;
-    hits = await matchUtterances(db, query.vectors[0], embedder.model);
+    hits = await matchUtterances(db, project, query.vectors[0], embedder.model);
     found = await utterancesByPk(db, hits.map((h) => h.pk));
 
     stage = "answer";
     // 가짜 응답(MOCK_AI)만 전체 발언이 필요하다. 진짜 호출에서는 가져온 발언만 보낸다.
-    const all = mocking() ? (await loadForAnalysis(db)).transcripts.flatMap((t) => t.utterances) : [];
+    const all = mocking() ? (await loadForAnalysis(db, project)).transcripts.flatMap((t) => t.utterances) : [];
     response = await requestAnswer(config, prompt.text, q, found, all);
   } catch (e) {
     // 키 값이 섞여 나오지 않도록 오류 이름과 상태 코드만 남긴다
@@ -94,7 +95,7 @@ export async function ask(question: string): Promise<AskResult> {
   // 원문 대조: 문장이 가리킨 발언 ID를 DB에서 정확히 일치하는 것만 읽어 온다. 인용 문장은 이 원문만 쓴다.
   let checked;
   try {
-    const known = await utterancesById(db, [...new Set(sentences.flatMap((s) => s.utterance_ids))]);
+    const known = await utterancesById(db, project, [...new Set(sentences.flatMap((s) => s.utterance_ids))]);
     checked = checkAnswer(sentences, known);
   } catch (e) {
     console.error("원문 대조 실패:", (e as Error).message);

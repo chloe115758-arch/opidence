@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { ask, type AskResult } from "@/app/(project)/ask/actions";
+import { ask, type AskResult } from "@/app/projects/[id]/ask/actions";
 import { CiteLink } from "@/components/CiteLink";
 import { EXAMPLES } from "@/components/examples";
 import { EmptyCard } from "@/components/Page";
@@ -15,7 +15,7 @@ const SLOW_AFTER = 30; // 이 초를 넘으면 "조금 더 걸리고 있어요"�
 
 // 입력, 남은 횟수, 진행 문구, 결과(위: 요약 문장, 아래: 찾은 발언).
 // view="a"이면 요약 문장 옆 번호를 숨긴다(사용성 테스트 비교용). 기본(B)은 문장 옆 번호가 아래 원문 카드를 가리킨다.
-export function Search({ remaining, disabled, pendingIndex, view }: { remaining: number; disabled: boolean; pendingIndex: number; view: "a" | "b" }) {
+export function Search({ project, remaining, disabled, pendingIndex, view }: { project: string; remaining: number; disabled: boolean; pendingIndex: number; view: "a" | "b" }) {
   const [question, setQuestion] = useState("");
   const [result, setResult] = useState<AskResult | null>(null);
   const [lastAsked, setLastAsked] = useState(""); // "다시 시도"가 그대로 다시 실행할 마지막 질문(입력 칸을 고쳐도 바뀌지 않는다)
@@ -35,7 +35,7 @@ export function Search({ remaining, disabled, pendingIndex, view }: { remaining:
     setSeconds(0);
     start(async () => {
       try {
-        setResult(await ask(q));
+        setResult(await ask(project, q));
       } catch {
         // 서버에 닿지 못한 경우(연결 끊김). 입력한 질문은 그대로 남아 있다.
         const f = networkFailure("search");
@@ -111,12 +111,12 @@ export function Search({ remaining, disabled, pendingIndex, view }: { remaining:
         )}
       </div>
 
-      {result?.ok && !pending && <Result result={result} view={view} examples={examples} />}
+      {result?.ok && !pending && <Result project={project} result={result} view={view} examples={examples} />}
     </>
   );
 }
 
-function Result({ result, view, examples }: { result: Extract<AskResult, { ok: true }>; view: "a" | "b"; examples: React.ReactNode }) {
+function Result({ project, result, view, examples }: { project: string; result: Extract<AskResult, { ok: true }>; view: "a" | "b"; examples: React.ReactNode }) {
   // 근거가 하나도 인정되지 않은 문장은 기본으로 숨긴다. 근거 번호는 보이는 문장에 나온 순서대로 1부터.
   const shown = result.sentences.filter((s) => s.grounded);
   const hidden = result.sentences.filter((s) => !s.grounded);
@@ -183,7 +183,7 @@ function Result({ result, view, examples }: { result: Extract<AskResult, { ok: t
               <h2>찾은 발언 {cited.length}개</h2>
             </div>
             {cited.map((id, i) => (
-              <Quote key={id} checked={cards.get(id)!} n={numbered ? i + 1 : undefined} />
+              <Quote key={id} project={project} checked={cards.get(id)!} n={numbered ? i + 1 : undefined} />
             ))}
           </div>
         </section>
@@ -210,7 +210,7 @@ function Result({ result, view, examples }: { result: Extract<AskResult, { ok: t
           </summary>
           <div className="mt-3.5 flex flex-col gap-3.5">
             {others.map((u) => (
-              <Quote key={u.id} checked={{ id: u.id, status: "verified", utterance: u }} />
+              <Quote key={u.id} project={project} checked={{ id: u.id, status: "verified", utterance: u }} />
             ))}
           </div>
         </details>

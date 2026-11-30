@@ -5,7 +5,7 @@ import { PageHead } from "@/components/Page";
 import { ScrollToHash } from "@/components/ScrollToHash";
 import { getTranscriptByLabel } from "@/lib/data";
 
-type Props = { params: Promise<{ label: string }>; searchParams: Promise<{ u?: string }> };
+type Props = { params: Promise<{ id: string; label: string }>; searchParams: Promise<{ u?: string }> };
 
 // 이 화면은 주소(params, searchParams)와 로그인 세션을 읽어야 그려지므로 "바로 보이는지" 검사(instant)는 건너뛴다.
 // 안쪽에 Suspense를 두지 않는 이유: 인용 카드의 #발언번호 링크가 앱 안 이동에서도 해당 발언으로 스크롤되려면 본문이
@@ -15,16 +15,16 @@ export const instant = false;
 // 인터뷰 상세의 원문(프로토타입의 원문 카드). 인터뷰이 정보는 2단계, 인터뷰 요약은 4단계에서 더한다.
 export default async function TranscriptPage({ params, searchParams }: Props) {
   await connection(); // 요청이 올 때 그리는 화면임을 알린다(로그인 세션 확인의 Date.now() 경고를 없앤다)
-  const { label } = await params;
+  const { id, label } = await params;
   const { u: highlighted } = await searchParams;
-  const transcript = /^[A-Z]$/.test(label) ? await getTranscriptByLabel(label) : null;
+  const transcript = /^[A-Z]$/.test(label) ? await getTranscriptByLabel(id, label) : null;
   if (!transcript) notFound();
 
   return (
     <>
       <ScrollToHash />
       <PageHead title={`참가자 ${transcript.label}`} sub={[`발언 ${transcript.utterances.length}개`, transcript.meta].filter(Boolean).join(" · ")}>
-        <Link href="/" className="btn sec">
+        <Link href={`/projects/${id}/interviews`} className="btn sec">
           목록으로
         </Link>
       </PageHead>

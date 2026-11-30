@@ -1,8 +1,9 @@
 // 전사본과 발언을 DB에 넣고 읽는다. 받은 클라이언트의 사용자 세션으로 접근하므로 RLS가 남의 행을 가린다.
+// v2: 읽고 쓰는 함수는 모두 프로젝트 id를 받아 그 프로젝트의 행만 다룬다. project_id가 빈 행(v1이 만든 행)은 어느 프로젝트에도 나오지 않는다.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { signedIn } from "./auth";
 import type { Checked } from "./evidence";
-import type { ProjectInput } from "./project";
+import { isProjectId, type ProjectInput } from "./project";
 import type { Parsed } from "./transcript";
 import type { Transcript, Utterance } from "./types";
 
@@ -14,9 +15,11 @@ type DbError = { code?: string; message: string };
 // 전사본과 발언은 DB 함수 save_transcript 한 번으로 저장한다(한 트랜잭션: 둘 다 되거나 둘 다 안 된다).
 export async function saveTranscript(
   db: SupabaseClient,
+  project: string,
   t: Extract<Parsed, { ok: true }>,
 ): Promise<{ message: string; duplicate: boolean } | null> {
-  const { error } = await db.rpc("save_transcript", {
+  const { error } = await db.rpc("save_project_transcript", {
+    p_project: project,
     p_label: t.label,
     p_meta: t.meta,
     p_char_count: t.charCount,
@@ -26,18 +29,21 @@ export async function saveTranscript(
 }
 
 function explain(error: DbError, label: string): string {
-  if (error.code === "23505") return `참가자 ${label} 전사본이 이미 있어요. 바꾸려면 목록에서 먼저 지우고 다시 올려 주세요.`;
+  // 라벨과 10건 제한은 아직 프로젝트가 아니라 사용자 단위다(v1 제약. 발표 뒤에 프로젝트 단위로 푼다). 그래서 다른 프로젝트의 인터뷰도 함께 센다.
+  if (error.code === "23505") return `참가자 ${label} 인터뷰가 이미 있어요. 이 프로젝트 목록에 있으면 먼저 지우고 다시 올려 주세요. 목록에 없으면 다른 프로젝트에서 같은 참가자 이름을 쓰고 있어요.`;
   if (error.code === "23514" && error.message.includes("10건"))
-    return "전사본은 10건까지 올릴 수 있어요. 목록에서 쓰지 않는 전사본을 지우고 다시 올려 주세요.";
+    return "인터뷰는 모든 프로젝트를 합쳐 10건까지 올릴 수 있어요. 쓰지 않는 인터뷰를 지우고 다시 올려 주세요.";
+  if (error.code === "23503") return "프로젝트를 찾지 못했어요. 프로젝트 목록에서 다시 들어와 주세요.";
   console.error("전사본 저장 실패:", error.code, error.message);
   return "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 }
 
-export async function listTranscripts(db: SupabaseClient): Promise<TranscriptSummary[]> {
+export async function listTranscripts(db: SupabaseClient, project: string): Promise<TranscriptSummary[]> {
   if (!(await signedIn(db))) return [];
   const { data, error } = await db
     .from("transcripts")
     .select("participant_label, meta, utterances(speaker_role)")
+    .eq("project_id", project)
     .order("participant_label");
   if (error) throw new Error(`전사본 목록을 불러오지 못했습니다(${error.code}).`);
   return data.map((t) => ({
@@ -48,11 +54,20 @@ export async function listTranscripts(db: SupabaseClient): Promise<TranscriptSum
   }));
 }
 
-export async function getTranscript(db: SupabaseClient, label: string): Promise<Transcript | null> {
+// 이 사용자가 쓰고 있는 참가자 라벨 전부(다른 프로젝트와 v1 행 포함). 라벨과 10건 제한이 사용자 단위라서, 빈 라벨을 고르고 남은 자리를 셀 때는 이것을 쓴다.
+export async function usedLabels(db: SupabaseClient): Promise<string[]> {
+  if (!(await signedIn(db))) return [];
+  const { data, error } = await db.from("transcripts").select("participant_label");
+  if (error) throw new Error(`전사본 목록을 불러오지 못했습니다(${error.code}).`);
+  return data.map((t) => t.participant_label as string);
+}
+
+export async function getTranscript(db: SupabaseClient, project: string, label: string): Promise<Transcript | null> {
   if (!(await signedIn(db))) return null;
   const { data, error } = await db
     .from("transcripts")
     .select("participant_label, meta, utterances(utterance_id, seq, speaker_role, text)")
+    .eq("project_id", project)
     .eq("participant_label", label)
     .order("seq", { referencedTable: "utterances" })
     .maybeSingle();
@@ -81,10 +96,11 @@ export type StoredEvidence = Checked & { stance: "support" | "counter" | "mixed"
 export type StoredInsight = { id: string; kind: "cluster" | "answer" | "discovery"; title: string; summary: string; evidence: StoredEvidence[] };
 
 // 분석에 보낼 전사본 전체와, 발언 ID → DB 행 번호(근거를 연결할 때 쓴다).
-export async function loadForAnalysis(db: SupabaseClient): Promise<{ transcripts: Transcript[]; pk: Map<string, string> }> {
+export async function loadForAnalysis(db: SupabaseClient, project: string): Promise<{ transcripts: Transcript[]; pk: Map<string, string> }> {
   const { data, error } = await db
     .from("transcripts")
     .select("participant_label, meta, utterances(id, utterance_id, seq, speaker_role, text)")
+    .eq("project_id", project)
     .order("participant_label")
     .order("seq", { referencedTable: "utterances" });
   if (error) throw new Error(`전사본을 불러오지 못했습니다(${error.code}).`);
@@ -101,11 +117,12 @@ export async function loadForAnalysis(db: SupabaseClient): Promise<{ transcripts
 }
 
 // 저장된 인사이트. 인용 문장은 evidence에 없다: 연결된 발언(utterances)의 원문을 읽어 온다.
-export async function listInsights(db: SupabaseClient): Promise<StoredInsight[]> {
+export async function listInsights(db: SupabaseClient, project: string): Promise<StoredInsight[]> {
   if (!(await signedIn(db))) return [];
   const { data, error } = await db
     .from("insights")
     .select("id, kind, title, summary, evidence(returned_id, status, stance, position, utterances(utterance_id, seq, speaker_role, text))")
+    .eq("project_id", project)
     .order("position")
     .order("position", { referencedTable: "evidence" });
   if (error) throw new Error(`인사이트를 불러오지 못했습니다(${error.code}).`);
@@ -133,9 +150,9 @@ export async function listInsights(db: SupabaseClient): Promise<StoredInsight[]>
 }
 
 // 가장 최근에 성공(저장)한 분석의 시각(ISO). 지금 보이는 묶음이 이 분석의 결과다. 성공한 분석이 없으면 null. 리포트의 "분석한 날"에 쓴다.
-export async function lastAnalysisAt(db: SupabaseClient): Promise<string | null> {
+export async function lastAnalysisAt(db: SupabaseClient, project: string): Promise<string | null> {
   if (!(await signedIn(db))) return null;
-  const { data, error } = await db.from("analysis_runs").select("created_at").eq("status", "ok").order("created_at", { ascending: false }).limit(1);
+  const { data, error } = await db.from("analysis_runs").select("created_at").eq("project_id", project).eq("status", "ok").order("created_at", { ascending: false }).limit(1);
   if (error) throw new Error(`분석 기록을 불러오지 못했습니다(${error.code}).`);
   return data[0]?.created_at ?? null;
 }
@@ -158,10 +175,10 @@ export async function remainingAnalyses(db: SupabaseClient): Promise<number> {
 
 export const RETRIEVE_COUNT = 30; // 한 번에 가져오는 발언 수. DB 함수 match_utterances의 상한(30)과 같다
 
-// 지금 모델로 임베딩이 아직 없는 참가자 발언. 진행자 발언은 임베딩하지 않는다.
-export async function utterancesToEmbed(db: SupabaseClient, model: string): Promise<{ pk: string; text: string }[]> {
+// 이 프로젝트에서, 지금 모델로 임베딩이 아직 없는 참가자 발언. 진행자 발언은 임베딩하지 않는다.
+export async function utterancesToEmbed(db: SupabaseClient, project: string, model: string): Promise<{ pk: string; text: string }[]> {
   const [people, done] = await Promise.all([
-    db.from("utterances").select("id, text").eq("speaker_role", "participant"),
+    db.from("utterances").select("id, text, transcripts!inner(project_id)").eq("transcripts.project_id", project).eq("speaker_role", "participant"),
     db.from("utterance_embeddings").select("utterance_pk").eq("model", model),
   ]);
   if (people.error) throw new Error(`발언을 불러오지 못했습니다(${people.error.code}).`);
@@ -178,8 +195,8 @@ export async function saveEmbeddings(db: SupabaseClient, model: string, rows: { 
 }
 
 // 질문 벡터와 가까운 참가자 발언의 행 번호와 유사도, 가까운 순.
-export async function matchUtterances(db: SupabaseClient, vector: number[], model: string): Promise<{ pk: string; similarity: number }[]> {
-  const { data, error } = await db.rpc("match_utterances", { query_embedding: vector, p_model: model, match_count: RETRIEVE_COUNT });
+export async function matchUtterances(db: SupabaseClient, project: string, vector: number[], model: string): Promise<{ pk: string; similarity: number }[]> {
+  const { data, error } = await db.rpc("match_project_utterances", { p_project: project, query_embedding: vector, p_model: model, match_count: RETRIEVE_COUNT });
   if (error) throw new Error(`비슷한 발언을 찾지 못했습니다(${error.code}).`);
   return (data as { utterance_pk: string; similarity: number }[]).map((r) => ({ pk: r.utterance_pk, similarity: r.similarity }));
 }
@@ -204,10 +221,14 @@ export async function utterancesByPk(db: SupabaseClient, pks: string[]): Promise
   return pks.map((pk) => byPk.get(pk)!);
 }
 
-// 발언 ID(A-04)로 원문을 읽는다. 정확히 일치하는 ID만 찾고, 없는 ID는 결과에 없다.
-export async function utterancesById(db: SupabaseClient, ids: string[]): Promise<Utterance[]> {
+// 발언 ID(A-04)로 이 프로젝트의 원문을 읽는다. 정확히 일치하는 ID만 찾고, 없는 ID와 다른 프로젝트의 ID는 결과에 없다.
+export async function utterancesById(db: SupabaseClient, project: string, ids: string[]): Promise<Utterance[]> {
   if (ids.length === 0) return [];
-  const { data, error } = await db.from("utterances").select("utterance_id, seq, speaker_role, text").in("utterance_id", ids);
+  const { data, error } = await db
+    .from("utterances")
+    .select("utterance_id, seq, speaker_role, text, transcripts!inner(project_id)")
+    .eq("transcripts.project_id", project)
+    .in("utterance_id", ids);
   if (error) throw new Error(`발언을 불러오지 못했습니다(${error.code}).`);
   return data.map(toUtterance);
 }
@@ -237,17 +258,40 @@ export async function listProjects(db: SupabaseClient): Promise<ProjectSummary[]
   return data.map((p) => ({ id: p.id, name: p.name, purpose: p.purpose, interviews: p.transcripts.length, hypotheses: p.hypotheses.length }));
 }
 
-// 성공하면 null, 실패하면 사용자에게 보여 줄 문구. 가설 저장이 실패하면 방금 만든 프로젝트를 지워 반쯤 만들어진 프로젝트가 남지 않게 한다.
-export async function createProject(db: SupabaseClient, p: ProjectInput): Promise<string | null> {
-  const failed = "프로젝트를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+export type Project = { id: string; name: string; purpose: string; hypotheses: string[] };
+
+// 프로젝트 하나. 없거나 남의 프로젝트면(RLS가 가린다) null.
+export async function getProject(db: SupabaseClient, id: string): Promise<Project | null> {
+  if (!isProjectId(id) || !(await signedIn(db))) return null;
+  const { data, error } = await db.from("projects").select("id, name, purpose, hypotheses(position, text)").eq("id", id).order("position", { referencedTable: "hypotheses" }).maybeSingle();
+  if (error) throw new Error(`프로젝트를 불러오지 못했습니다(${error.code}).`);
+  return data && { id: data.id, name: data.name, purpose: data.purpose, hypotheses: data.hypotheses.map((h) => h.text as string) };
+}
+
+// 이름·목적·가설을 고친다. 성공하면 null, 실패하면 사용자에게 보여 줄 문구.
+export async function updateProject(db: SupabaseClient, id: string, p: ProjectInput): Promise<string | null> {
+  const failed = "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+  const { data, error } = await db.from("projects").update({ name: p.name, purpose: p.purpose }).eq("id", id).select("id");
+  if (error || data.length === 0) {
+    console.error("프로젝트 수정 실패:", error?.code, error?.message ?? "행 없음");
+    return failed;
+  }
+  const { error: hypError } = await db.rpc("set_hypotheses", { p_project: id, p_texts: p.hypotheses });
+  if (hypError) console.error("가설 저장 실패:", hypError.code, hypError.message);
+  return hypError ? failed : null;
+}
+
+// 성공하면 새 프로젝트의 id, 실패하면 사용자에게 보여 줄 문구(message). 가설 저장이 실패하면 방금 만든 프로젝트를 지워 반쯤 만들어진 프로젝트가 남지 않게 한다.
+export async function createProject(db: SupabaseClient, p: ProjectInput): Promise<{ id: string } | { message: string }> {
+  const failed = { message: "프로젝트를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요." };
   const { data, error } = await db.from("projects").insert({ name: p.name, purpose: p.purpose }).select("id").single();
   if (error) {
     console.error("프로젝트 저장 실패:", error.code, error.message);
     return failed;
   }
-  if (p.hypotheses.length === 0) return null;
+  if (p.hypotheses.length === 0) return { id: data.id };
   const { error: hypError } = await db.rpc("set_hypotheses", { p_project: data.id, p_texts: p.hypotheses });
-  if (!hypError) return null;
+  if (!hypError) return { id: data.id };
   console.error("가설 저장 실패:", hypError.code, hypError.message);
   await db.from("projects").delete().eq("id", data.id);
   return failed;
