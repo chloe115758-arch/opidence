@@ -224,7 +224,7 @@ body {
   .lhero h1, .lhero-body { grid-column: 1; }
   .lhero-body { align-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 28px; min-width: 0; }
   .lhero h1 { margin: 0; font-size: clamp(32px, 5.8vw, 74px); line-height: 1.14; font-weight: 800; letter-spacing: -.03em; word-break: keep-all; }
-  .lhero h1 em { font-style: normal; color: var(--acc); }
+  .lhero h1 em { font-style: normal; color: var(--acc); font-size: 1.5em; line-height: 1; letter-spacing: -.04em; }
   .llead { margin: 0; font-size: clamp(16px, 1.45vw, 18px); line-height: 1.7; font-weight: 500; color: var(--sub); word-break: keep-all; }
   .llead span { display: block; }
   .lhero-chs { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: flex; flex-direction: column; gap: 20px; width: clamp(230px, 27vw, 340px); }
@@ -246,7 +246,7 @@ body {
   .lnum { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--acc-bg); color: var(--acc); font-size: 15px; font-weight: 800; }
 
   .lwho, .llimits, .lsteps, .ltrust, .lindex ul { list-style: none; margin: 0; padding: 0; }
-  .lwho li { padding: 28px 0; border-top: 1px solid var(--line); font-size: clamp(20px, 2.4vw, 30px); line-height: 1.4; font-weight: 700; word-break: keep-all; }
+  .lwho li { padding: 22px 0; border-top: 1px solid var(--line); font-size: clamp(16px, 1.6vw, 20px); line-height: 1.5; font-weight: 700; word-break: keep-all; }
   .lwho li:last-child, .llimits li:last-child { border-bottom: 1px solid var(--line); }
   .llimits li { padding: 20px 0; border-top: 1px solid var(--line); font-size: 18px; line-height: 1.7; word-break: keep-all; }
 
