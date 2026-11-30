@@ -6,7 +6,7 @@ import { generate, loadPromptFor } from "@/lib/ai/generate";
 import { CONCEPT_PROMPT, generateFeatures } from "@/lib/ai/ideate";
 import { signedIn } from "@/lib/auth";
 import { failure, failureFromError } from "@/lib/failure";
-import { applyPatch, isIdeation } from "@/lib/ideas";
+import { applyPatch, isIdeation, starsOf } from "@/lib/ideas";
 import { isProjectId } from "@/lib/project";
 import { KIND_LABEL, evidenceOf, hypothesesMark, idsOf, interviewsMark, isKind, mergeEdit, pruneInsights, sourceFor, toBody, type Bodies, type Kind } from "@/lib/results";
 import { DAILY_RESULTS, editResult, getProject, getResults, loadForAnalysis, restoreResult, saveResult } from "@/lib/store";
@@ -38,7 +38,7 @@ export async function runStep(project: string, kind: Kind, part?: "concepts"): P
   if (conceptsOnly) {
     const now = results.features?.body;
     if (!isIdeation(now)) return fail("아이디어가 아직 없어요. 먼저 아이디어·컨셉을 만들어 주세요.");
-    if (!now.ideas.some((i) => i.pick)) return fail("컨셉에 넣을 아이디어를 하나 이상 골라 주세요.");
+    if (starsOf(now).size === 0) return fail("★를 준 아이디어가 없어요. 아이디어에 ★를 하나 이상 주세요.");
   }
 
   const config = aiConfig();
@@ -138,7 +138,7 @@ export async function restorePrevious(project: string, kind: Kind): Promise<stri
   return null;
 }
 
-// 아이디어·컨셉에서 사람이 하는 것: HMW 범위 고르기, 투표(○△×), 컨셉에 넣기, "I know this" 쓰기, 아이디어 직접 추가.
+// 아이디어·컨셉에서 사람이 하는 것: ★ 주기(질문마다 3개까지), 내 메모 쓰기(인사이트 테마 카드), 아이디어 직접 추가.
 // 화면이 보낸 변경에서 정해진 값만 받는다(lib/ideas.ts의 applyPatch). 성공하면 null, 실패하면 보여 줄 문구.
 export async function patchIdeas(project: string, patch: unknown): Promise<string | null> {
   const failed = "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
@@ -149,7 +149,7 @@ export async function patchIdeas(project: string, patch: unknown): Promise<strin
   const next = applyPatch(stored.body, patch);
   if (!next) return "받을 수 없는 값이에요. 화면을 새로 고치고 다시 시도해 주세요.";
   if (!(await editResult(db, project, "features", next))) return failed;
-  // 아이디어를 더했을 때만 화면을 새로 그린다. 투표와 고르기는 화면이 이미 바꿔 보여 주고 있다(누를 때마다 새로 그리면 느리다).
-  if ((patch as { type?: string }).type === "add") revalidatePath(`/projects/${project}`, "layout");
+  // ★는 화면이 이미 바꿔 보여 주고 있어 새로 그리지 않는다(누를 때마다 새로 그리면 느리다). 아이디어 추가와 메모는 새로 그린다.
+  if ((patch as { type?: string }).type !== "star") revalidatePath(`/projects/${project}`, "layout");
   return null;
 }

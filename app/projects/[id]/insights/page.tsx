@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { Board, type BoardColumn } from "@/components/Board";
+import { ThemeMemo } from "@/components/Ideas";
 import { InsightTabs, TabPanel } from "@/components/InsightTabs";
 import { EvidenceLine, Quotes } from "@/components/Evidence";
 import { EmptyCard, PageHead } from "@/components/Page";
@@ -10,6 +11,7 @@ import { ResultBar } from "@/components/ResultBar";
 import { InsightListSkeleton } from "@/components/Skeletons";
 import { TypePill } from "@/components/ThemeType";
 import { Banner } from "@/components/ui";
+import { isIdeation } from "@/lib/ideas";
 import { getState } from "@/lib/pipeline";
 import { VERDICT_LABEL, codebook, outsideHypotheses, rankInsights, verdictOf, type Bodies } from "@/lib/results";
 
@@ -116,6 +118,13 @@ async function Body({ params, searchParams }: Props) {
       </div>
     );
   };
+  // 내 메모: 테마를 내가 어떻게 읽는지 적는 칸(선택). 아이디어·컨셉 결과의 그 테마 칸에 저장하고, 컨셉을 다시 만들 때 재료로 쓴다.
+  // 그래서 아이디어·컨셉에 해결할 질문이 있는 테마(불편·니즈)에만 보인다. key: 저장한 뒤 다른 탭의 같은 메모도 새 값으로 맞춘다.
+  const areas = isIdeation(results.features?.body) ? results.features.body.areas : [];
+  const Memo = ({ title, where }: { title: string; where: string }) => {
+    const index = areas.findIndex((a) => a.theme === title);
+    return index < 0 ? null : <ThemeMemo key={areas[index].know} project={id} index={index} value={areas[index].know} where={where} />;
+  };
   const reviewNote = codes && (
     <Banner info>
       <span className="s13">AI가 붙인 코드예요. 테마는 검토 후 확정해 주세요.</span>
@@ -150,6 +159,7 @@ async function Body({ params, searchParams }: Props) {
               </div>
               {item.summary && <p className="m-0 break-words text-fg-2">{item.summary}</p>}
               <Chips theme={index} />
+              <Memo title={item.title} where="top" />
               <Fold open={i === 0} summary={<EvidenceLine evidence={evidence} />}>
                 {evidence.checked.length === 0 ? <p className="m-0 text-fg-2">이 묶음에는 연결된 발언이 없어요.</p> : <Quotes project={id} evidence={evidence} max={5} />}
               </Fold>
@@ -182,6 +192,7 @@ async function Body({ params, searchParams }: Props) {
                   >
                     {item.summary && <p className="m-0 break-words text-fg-2">{item.summary}</p>}
                     <Chips theme={index} />
+                    <Memo title={item.title} where="all" />
                     <Quotes project={id} evidence={evidence} />
                   </Fold>
                 </div>

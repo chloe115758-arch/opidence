@@ -4,13 +4,13 @@ import path from "node:path";
 import { ChatOpenAI } from "@langchain/openai";
 import type { z } from "zod";
 import { promptVersion } from "@/lib/cluster";
-import { CONCEPT_FORMAT, IDEATION_FORMAT, TAGS, assemble, isIdeation, knowLines, offerIdeas, themeLines, toConcepts, toIdeation, type Ideation } from "@/lib/ideas";
+import { CONCEPT_FORMAT, IDEATION_FORMAT, TAGS, assemble, isIdeation, knowLines, offerIdeas, themeLines, toConcepts, toIdeation, withStars, type Ideation } from "@/lib/ideas";
 import { THEME_LABEL, rankInsights, type Bodies } from "@/lib/results";
 import { mocking } from "./cluster";
 import type { Input } from "./generate";
 
 // 아이디어·컨셉 단계. AI 호출이 두 번이다: ① 양(기회영역 → HMW → 아이디어) ② 컨셉 3개.
-// mode "all": 둘 다 하고, 컨셉 재료는 AI가 임시로 고른다(초안). mode "concepts": 사람이 고른 아이디어와 해석으로 컨셉만 다시 만든다.
+// mode "all": 둘 다 하고, 컨셉 재료는 AI가 임시로 고른다(초안). mode "concepts": 사람이 ★를 준 아이디어와 메모로 컨셉만 다시 만든다.
 // 전사본은 보내지 않는다: 아이디어는 발언을 인용하지 않고 바탕이 된 테마를 가리킨다.
 
 export const CONCEPT_PROMPT = { file: "컨셉.md", version: "v1" };
@@ -52,7 +52,7 @@ export async function generateFeatures(config: { apiKey: string; model: string }
   let base: { areas: Ideation["areas"]; ideas: Ideation["ideas"] };
   if (mode === "concepts") {
     if (!old) return done(null);
-    base = { areas: old.areas, ideas: old.ideas };
+    base = { areas: old.areas, ideas: withStars(old).ideas }; // pick = 사람이 준 ★
   } else {
     let raw: unknown;
     if (mocking()) raw = mockIdeation(items.length);

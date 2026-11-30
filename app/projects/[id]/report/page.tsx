@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { EmptyCard, PageHead } from "@/components/Page";
 import { Report } from "@/components/Report";
 import { getState } from "@/lib/pipeline";
-import { SIZE_LABEL, isIdeation } from "@/lib/ideas";
+import { SIZE_NAME, isIdeation } from "@/lib/ideas";
 import type { ReportExtra } from "@/lib/report";
 import { VERDICT_LABEL, evidenceOf, rankInsights, verdictOf, type Bodies } from "@/lib/results";
 
@@ -46,7 +46,7 @@ async function Body({ params }: { params: Params }) {
       // 컨셉의 근거는 바탕이 된 테마를 말한 참가자 수다(테마 이름으로 지금 인사이트에서 찾는다)
       concepts: isIdeation(features)
         ? features.concepts.map((c, i) => ({
-            size: SIZE_LABEL[i] ?? "",
+            size: SIZE_NAME[i] ?? "",
             name: c.name,
             summary: c.summary,
             features: c.features,

@@ -11,11 +11,11 @@ import { Banner, Button, toast } from "./ui";
 // 고칠 수 있는 것은 글자뿐이다(서버도 글자만 받는다). 발언 번호와 인용은 고칠 수 없다. 가설 판정 값만 예외다.
 
 const LABEL: Record<string, string> = {
-  label: "항목", needs: "니즈", text: "아이디어", opportunity: "기회영역", hmw: "HMW", features: "핵심 기능", areas: "기회영역·HMW", concepts: "컨셉", type: "종류", strength: "지켜야 할 강점", title: "제목", summary: "요약", name: "이름", goals: "목표", pains: "불편", behaviors: "행동", reason: "이유",
+  label: "항목", needs: "니즈", text: "아이디어", opportunity: "기회영역", hmw: "해결할 질문", features: "핵심 기능", areas: "해결할 질문", concepts: "컨셉", type: "종류", strength: "지켜야 할 강점", title: "제목", summary: "요약", name: "이름", goals: "목표", pains: "불편", behaviors: "행동", reason: "이유",
   problem: "문제 정의", insights: "핵심 인사이트", proposals: "제안", limits: "한계", mvp: "MVP 추천 기능", nice: "하면 좋은 기능", items: "",
 };
 // 사람이 글로 고치지 않는 것. 정해진 값(범위, 태그, 투표, 고르기)은 전용 단추로 고치고, 번호와 소속은 고칠 수 없다.
-const HIDDEN = new Set(["ids", "support", "counter", "mixed", "verdict", "scope", "tag", "votes", "pick", "mine", "area", "themes", "theme", "know", "draft", "mvp", "nice"]);
+const HIDDEN = new Set(["ids", "support", "counter", "mixed", "verdict", "scope", "tag", "votes", "pick", "mine", "area", "themes", "theme", "know", "draft", "stars", "opportunity", "mvp", "nice"]);
 const STALE: Record<string, string> = {
   interviews: "인터뷰가 바뀌었어요.",
   hypotheses: "가설이 바뀌었어요.",

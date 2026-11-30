@@ -2,26 +2,26 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { gate } from "@/components/Gate";
-import { IdeaBoard, KnowField, ScopePicker, type IdeaColumn } from "@/components/Ideas";
+import { IdeaBoard, type IdeaColumn } from "@/components/Ideas";
 import { InsightTabs, TabPanel } from "@/components/InsightTabs";
 import { EmptyCard, PageHead } from "@/components/Page";
 import { Pipeline } from "@/components/Pipeline";
 import { ResultBar } from "@/components/ResultBar";
 import { InsightListSkeleton } from "@/components/Skeletons";
-import { TypePill } from "@/components/ThemeType";
 import { Banner } from "@/components/ui";
-import { SIZE_LABEL, TAG_LABEL, isIdeation, sortedIdeas } from "@/lib/ideas";
+import { SIZE_NAME, isIdeation, sortedIdeas } from "@/lib/ideas";
 import { getState } from "@/lib/pipeline";
 import { rankInsights, type Bodies } from "@/lib/results";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> };
 
-// 아이디어·컨셉: 테마 → 기회영역 → HMW → 아이디어 → 컨셉 3개. AI는 양을 맡고, 고르는 일(투표, 컨셉에 넣기)은 사람이 한다.
-// 주소는 예전 그대로 /features다(기능 도출이 이 단계로 바뀌었다). 결과는 project_results의 features 한 행에 담긴다.
+// 아이디어·컨셉: 결과(컨셉 3개)를 먼저 보여 주고, 과정(해결할 질문과 아이디어)은 궁금할 때만 펼친다.
+// 안쪽 흐름은 그대로다(테마 → 기회영역 → HMW → 아이디어 → 컨셉 3개. lib/ideas.ts). 화면에는 강의 용어를 쓰지 않는다: HMW는 "해결할 질문"이다.
+// 주소는 예전 그대로 /features다. 결과는 project_results의 features 한 행에 담긴다.
 export default function Features({ params, searchParams }: Props) {
   return (
     <>
-      <PageHead title="아이디어·컨셉" sub="테마에서 기회영역과 HMW를 만들고, 아이디어를 모아 크기가 다른 컨셉 3개로 정리해요." />
+      <PageHead title="아이디어·컨셉" sub="인터뷰에서 찾은 문제를 풀 컨셉 3개예요. 지금 바로 할 수 있는 것부터 나중에 할 것까지 크기가 달라요." />
       <Suspense fallback={<InsightListSkeleton />}>
         <Body params={params} searchParams={searchParams} />
       </Suspense>
@@ -39,94 +39,53 @@ async function Body({ params, searchParams }: Props) {
   const body = stored.body;
   // 아이디어·컨셉 단계가 생기기 전에 만든 결과(MVP만 있음)
   if (!isIdeation(body))
-    return <EmptyCard ill="group" title="예전 방식으로 만든 결과예요" desc="다시 정리하면 기회영역과 HMW, 아이디어, 컨셉 3개를 만들어요. MVP 추천 기능은 첫 번째 컨셉의 핵심 기능이 돼요." extra={<Pipeline project={id} steps={state.steps} changed={state.changed} center />} />;
+    return <EmptyCard ill="group" title="예전 방식으로 만든 결과예요" desc="다시 정리하면 아이디어를 모아 컨셉 3개를 만들어요. MVP 추천 기능은 첫 번째 컨셉의 핵심 기능이 돼요." extra={<Pipeline project={id} steps={state.steps} changed={state.changed} center />} />;
 
-  const wanted = (await searchParams).tab ?? "";
-  const tab = ["ideas", "concepts"].includes(wanted) ? wanted : "hmw";
+  const tab = (await searchParams).tab === "ideas" ? "ideas" : "concepts"; // 예전 주소(?tab=hmw)는 컨셉으로 연다
   const base = `/projects/${id}/features`;
   const themes = rankInsights((state.results.insights?.body as Bodies["insights"] | undefined)?.items ?? [], state.utterances);
   const themeOf = (title: string) => themes.find((t) => t.item.title === title); // 테마 이름으로 찾는다. 인사이트를 다시 만들어 이름이 바뀌었으면 없다
   const bar = { project: id, kind: "features" as const, body, edited: stored.edited, hasPrevious: stored.hasPrevious, ...state.status("features") };
-  const columns: IdeaColumn[] = body.areas.map((a, i) => ({ area: i, hmw: a.hmw, theme: a.theme, color: (i % 8) + 1, ideas: sortedIdeas(body.ideas, i).map(({ idea, index }) => ({ index, text: idea.text, tag: idea.tag, mine: idea.mine, votes: idea.votes, pick: idea.pick })) }));
+  const columns: IdeaColumn[] = body.areas.map((a, i) => ({ area: i, hmw: a.hmw, color: (i % 8) + 1, ideas: sortedIdeas(body, i).map(({ idea, index, star }) => ({ index, text: idea.text, mine: idea.mine, star })) }));
 
   return (
     <InsightTabs
       key={tab}
       initial={tab}
-      first="hmw"
+      first="concepts"
       base={base}
       label="아이디어·컨셉 보기"
       tabs={[
-        ["hmw", `기회영역·HMW ${body.areas.length}`],
-        ["ideas", `아이디어 ${body.ideas.length}`],
         ["concepts", "컨셉 3개"],
+        ["ideas", `아이디어 전체 ${body.ideas.length}`],
       ]}
     >
-      <TabPanel name="hmw">
-        <ResultBar {...bar} only={["areas"]} labels={{ areas: "기회영역·HMW" }} note="기회영역과 HMW 문장을 고칠 수 있어요. 범위(넓음·알맞음·좁음)와 I know this는 카드에서 바로 고쳐요.">
-          <span className="s13 muted">불편·니즈 테마마다 기회영역 한 줄과 “어떻게 하면 …할 수 있을까?” 질문 하나예요. I saw this는 인터뷰에서 본 것(테마), I know this는 내가 아는 것이에요.</span>
-          {body.areas.map((a, i) => {
-            const t = themeOf(a.theme);
-            return (
-              <section key={i} className="card">
-                <div className="row flex-wrap">
-                  <span className="small muted">I saw this</span>
-                  <b className="grow break-words">{a.theme}</b>
-                  <TypePill type={t?.item.type} />
-                  <span className="small muted flex-none">{t ? `참가자 ${t.evidence.participants.length}명` : "지금 인사이트에 없는 테마"}</span>
-                </div>
-                <KnowField project={id} index={i} value={a.know} />
-                <div>
-                  <b className="s13 muted">기회영역</b>
-                  <p className="m-0 break-words">{a.opportunity}</p>
-                </div>
-                <div>
-                  <b className="s13 muted">HMW</b>
-                  <p className="m-0 break-words" style={{ fontSize: 17, fontWeight: 500 }}>
-                    {a.hmw}
-                  </p>
-                </div>
-                <div className="row flex-wrap">
-                  <span className="small muted">이 질문의 범위 (AI가 붙였고 바꿀 수 있어요)</span>
-                  <ScopePicker project={id} index={i} value={a.scope} />
-                </div>
-              </section>
-            );
-          })}
-        </ResultBar>
-      </TabPanel>
-
-      <TabPanel name="ideas">
-        <ResultBar {...bar} only={["ideas"]} labels={{ ideas: "아이디어" }} note="아이디어의 글을 고칠 수 있어요. 도발 태그, 투표, 컨셉에 넣기는 바뀌지 않아요.">
-          {/* key: 아이디어를 더하면 보드를 새로 그려 새 포스트잇의 투표 칸을 만든다 */}
-          <IdeaBoard key={body.ideas.length} project={id} columns={columns} draft={body.draft} />
-        </ResultBar>
-      </TabPanel>
-
       <TabPanel name="concepts">
         <ResultBar {...bar} only={["concepts"]} labels={{ concepts: "컨셉", name: "컨셉 이름", summary: "한 줄 설명" }} note="컨셉 이름, 한 줄 설명, 핵심 기능을 고칠 수 있어요.">
           {body.draft && (
             <Banner>
               <span className="row flex-wrap">
-                <span className="grow s13">AI가 고른 초안이에요. 투표 후 다시 만들어 주세요.</span>
+                <span className="grow s13">AI가 고른 아이디어로 만든 초안이에요. 마음에 드는 아이디어에 ★를 주면 그걸로 다시 만들 수 있어요.</span>
                 <Link href={`${base}?tab=ideas`} className="btn sm">
-                  아이디어 투표하러 가기
+                  아이디어 전체 보기
                 </Link>
               </span>
             </Banner>
           )}
-          <div className="grid gap-6 min-[961px]:grid-cols-3">
+          <div className="grid items-start gap-6 min-[961px]:grid-cols-3">
             {body.concepts.map((c, i) => {
               const from = c.themes.map((title) => ({ title, t: themeOf(title) }));
               const people = new Set(from.flatMap((x) => x.t?.evidence.participants ?? []));
+              // 바탕 아이디어를 해결할 질문별로 모은다
+              const used = c.ideas.map((n) => body.ideas[n]).filter(Boolean);
+              const questions = [...new Set(used.map((idea) => idea.area))].map((area) => ({ hmw: body.areas[area]?.hmw ?? "", ideas: used.filter((idea) => idea.area === area) }));
               return (
                 <section key={i} className="card">
                   <div className="row flex-wrap">
                     <span className="rank" style={{ fontSize: 20 }} aria-hidden="true">
                       {i + 1}
                     </span>
-                    <span className="pill p-done">{SIZE_LABEL[i]}</span>
-                    {i === 0 && <span className="pill p-ok">MVP 추천</span>}
+                    <span className="pill p-done">{SIZE_NAME[i]}</span>
                   </div>
                   <h2 className="m-0 break-words font-bold" style={{ fontSize: 18 }}>
                     {c.name}
@@ -140,9 +99,11 @@ async function Body({ params, searchParams }: Props) {
                       </span>
                     ))}
                   </div>
-                  <b className="s13 muted">바탕이 된 테마 · 참가자 {people.size}명</b>
+                  <b className="s13 muted">
+                    근거 · 테마 {from.length}개 · 참가자 {people.size}명
+                  </b>
                   <div className="flow">
-                    {from.length === 0 && <span className="small muted">표시된 테마가 없어요.</span>}
+                    {from.length === 0 && <span className="small muted">연결된 테마가 없어요.</span>}
                     {from.map(({ title, t }) => (
                       <span key={title} className="chip" style={{ padding: "3px 10px", fontSize: 12 }}>
                         {title} {t ? `· ${t.evidence.participants.length}명` : ""}
@@ -150,18 +111,22 @@ async function Body({ params, searchParams }: Props) {
                     ))}
                   </div>
                   <details className="group flex flex-col">
-                    <summary className="row cursor-pointer list-none flex-wrap">
-                      <b className="s13 muted">바탕이 된 아이디어 {c.ideas.length}개</b>
-                      <span className="link">
-                        <span className="group-open:hidden">보기 ▾</span>
-                        <span className="hidden group-open:inline">접기 ▴</span>
-                      </span>
+                    <summary className="link cursor-pointer list-none">
+                      <span className="group-open:hidden">어떤 아이디어에서 나왔나 보기 ▾</span>
+                      <span className="hidden group-open:inline">접기 ▴</span>
                     </summary>
-                    <div className="mt-2 flex flex-col gap-1">
-                      {c.ideas.map((n) => body.ideas[n]).filter(Boolean).map((idea, k) => (
-                        <span key={k} className="s13 break-words">
-                          •  {idea.text} <span className="muted">· {TAG_LABEL[idea.tag]}</span>
-                        </span>
+                    <div className="mt-3 flex flex-col gap-3">
+                      {questions.length === 0 && <span className="small muted">연결된 아이디어가 없어요.</span>}
+                      {questions.map((q, k) => (
+                        <div key={k} className="flex flex-col gap-1">
+                          <span className="small muted">해결할 질문</span>
+                          <b className="s13 break-words">{q.hmw}</b>
+                          {q.ideas.map((idea, n) => (
+                            <span key={n} className="s13 break-words">
+                              •  {idea.text}
+                            </span>
+                          ))}
+                        </div>
                       ))}
                     </div>
                   </details>
@@ -169,7 +134,14 @@ async function Body({ params, searchParams }: Props) {
               );
             })}
           </div>
-          <span className="small muted">컨셉의 근거는 바탕이 된 테마를 말한 참가자 수예요. 요약과 제안은 AI가 도출하고 작성자가 검토해요.</span>
+          <span className="small muted">근거는 바탕이 된 테마와 그 테마를 말한 참가자 수예요. 컨셉은 AI가 만들었고 [수정]에서 고칠 수 있어요.</span>
+        </ResultBar>
+      </TabPanel>
+
+      <TabPanel name="ideas">
+        <ResultBar {...bar} only={["areas", "ideas"]} labels={{ ideas: "아이디어" }} note="해결할 질문과 아이디어의 글을 고칠 수 있어요. ★는 바뀌지 않아요.">
+          {/* key: 아이디어를 더하면 보드를 새로 그린다 */}
+          <IdeaBoard key={body.ideas.length} project={id} columns={columns} />
         </ResultBar>
       </TabPanel>
     </InsightTabs>
