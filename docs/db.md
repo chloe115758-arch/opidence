@@ -9,7 +9,9 @@ Supabase(Postgres). SQL은 `supabase/migrations/`에 있고, 구조를 바꾸면
 | `0003_analysis_limit.sql` | 하루 횟수에서 `api_error`를 빼고, 끝난 분석 기록을 고칠 수 없게 잠금 | SQL Editor에서 직접 실행 |
 | `0004_search.sql` | pgvector 확장, 발언 임베딩 표, 비슷한 발언 찾기 함수, 검색 기록 표와 하루 30회 제한 | SQL Editor에서 직접 실행 (2026-11-23 실행, 확인 쿼리 통과) |
 | `0005_save_transcript.sql` | 전사본과 발언을 한 트랜잭션으로 저장하는 함수 | SQL Editor에서 직접 실행 (2026-11-23 실행, 확인 쿼리 통과) |
-| `0006_questions.sql` | 리서치 질문: `insights.kind`, `evidence.stance` 열, `replace_insights`가 두 값을 받도록 고침 | SQL Editor에서 직접 실행 (2026-11-24 파일 작성, **아직 실행 전**) |
+| `0006_questions.sql` | 리서치 질문: `insights.kind`, `evidence.stance` 열, `replace_insights`가 두 값을 받도록 고침 | **실행하지 않는다.** 기존 함수를 고치는 내용이라 0007이 대신한다(두 열은 0007이 더한다) |
+| `0007_v2_projects.sql` | v2: `projects`, `hypotheses` 표, 기존 표의 `project_id` 열 4개와 `kind`·`stance` 열, 프로젝트판 함수 4개. **추가만** 하고 기존 것은 바꾸지 않는다 | 적용됨 (2026-11-30 확인 쿼리 1~6 통과) |
+| `0008_v2_adopt_v1.sql` | v2: 프로젝트 없는 v1 행을 사용자의 기본 프로젝트 "따릉이 앱 인터뷰"에 붙이는 함수 | **12/1 발표 뒤에 실행** |
 
 ## 관계
 
@@ -260,3 +262,21 @@ where r.status = 'ok' order by r.created_at desc, score desc;
 1. 함수 `save_transcript`가 있고 `security_definer = false`
 2. 실행 권한: `anon` = false, `authenticated` = true
 3. 파일 맨 아래의 종합 확인(항상 오류로 끝나고 아무것도 저장하지 않는다)이 "잘못된 호출: 코드=23514 남은 전사본=0", "정상 호출: 전사본=1 발언=2"를 돌려줌
+
+## v2에서 더한 것 (0007)
+
+v1 배포가 같은 DB를 쓰는 동안(12/1 발표 전)은 추가만 한다. 방침은 `docs/v2/decisions.md` D-22.
+
+| 표·열 | 설명 |
+| --- | --- |
+| `projects` | 리서치 프로젝트. `owner_id`, `name`(1~60자), `purpose`(리서치 목적, 선택, 120자까지). 수정은 `name`·`purpose`만 |
+| `hypotheses` | 가설. `project_id`, `position`(1~3: 프로젝트당 3개까지), `text`(1~200자) |
+| `transcripts.project_id`, `insights.project_id` | 비어 있으면 v1이 만든 행. 프로젝트를 지우면 함께 지워진다 |
+| `analysis_runs.project_id`, `search_runs.project_id` | 프로젝트를 지워도 기록은 남고 이 열만 비운다(하루 횟수를 되돌릴 수 없게) |
+| `insights.kind`, `evidence.stance` | 0006이 더하려던 열. 기본값 `cluster`, `support` |
+
+함수(모두 `security invoker`, `authenticated`만 실행): `set_hypotheses(p_project, p_texts)`, `save_project_transcript(p_project, …)`, `replace_project_insights(p_project, p_clusters)`, `match_project_utterances(p_project, …)`. v1의 `save_transcript`, `replace_insights`, `match_utterances`는 그대로 있고 v1 화면이 쓴다.
+
+새 표 2개도 RLS가 켜져 있고 정책은 표마다 하나(`auth.uid() = owner_id`)다. `anon`은 권한이 없다.
+
+발표 전까지 남는 v1 제한: 전사본은 사용자당 10건, 참가자 라벨과 발언 ID는 프로젝트가 달라도 한 사용자 안에서 겹칠 수 없다. 근거가 같은 프로젝트의 발언인지는 서버 코드가 확인한다.
