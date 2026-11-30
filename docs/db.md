@@ -285,7 +285,7 @@ v1 배포가 같은 DB를 쓰는 동안(12/1 발표 전)은 추가만 한다. �
 
 | 표·열 | 설명 |
 | --- | --- |
-| `project_results` | 프로젝트별 결과. 종류(`kind`)마다 1행: `insights`(묶음), `hypotheses`(가설 판정), `persona_goal`·`persona_behavior`·`persona_jtbd`, `features`, `conclusion` |
+| `project_results` | 프로젝트별 결과. 종류(`kind`)마다 1행: `insights`(묶음), `hypotheses`(가설 판정), `persona_goal`·`persona_behavior`·`persona_jtbd`, `features`(2026-11-30부터 아이디어·컨셉: 기회영역·HMW·아이디어·컨셉 3개·투표를 이 한 행의 body에 담는다. 모양은 `lib/ideas.ts`의 `Ideation`. 표는 바꾸지 않았다), `conclusion` |
 | `project_results.body` | 지금 보이는 내용(JSON). 인용 문장은 없고 발언 번호만 있다. 사람이 고치면 이 값이 바뀐다. 모양은 `lib/results.ts`의 `Bodies` |
 | `project_results.edited` | 사람이 고쳤는가. 다시 만들기 전에 확인 창을 띄울지 판단한다 |
 | `project_results.previous` | 다시 만들기 직전의 내용 1개(되돌리기) |
