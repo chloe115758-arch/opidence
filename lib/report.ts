@@ -36,17 +36,30 @@ function pickQuotes(cited: Cited[]): Cited[] {
   return cited.filter((c) => chosen.has(c));
 }
 
+// v2에서 더 담는 것(있는 것만). 글은 화면에서 사람이 고친 내용 그대로이고, 인용은 원문이다.
+export type ReportExtra = {
+  purpose?: string;
+  conclusion?: { problem: string; insights: string[]; proposals: string[]; limits: string[] };
+  hypotheses?: { text: string; verdict: string; summary: string; support: number; counter: number }[]; // support·counter는 근거로 인정된 참가자 수
+  personas?: { name: string; summary: string; goals: string[]; pains: string[]; behaviors: string[]; quote?: Cited }[];
+  mvp?: { title: string; reason: string; participants: number }[];
+  nice?: { title: string; reason: string; participants: number }[];
+};
+const bullets = (title: string, list: string[]) => (list.length ? [`**${title}**`, list.map((x) => `- ${esc(x)}`).join("\n")] : []);
+
 // 묶음이 하나도 없으면 빈 문자열을 돌려준다(화면은 이때 내보내기를 보여 주지 않는다).
 export function buildReport({
   insights,
   transcriptCount,
   analyzedAt,
   now,
+  extra,
 }: {
   insights: ReportInsight[];
   transcriptCount: number;
   analyzedAt: string | null; // 가장 최근에 성공한 분석의 시각(ISO). 모르면 null
   now: Date;
+  extra?: ReportExtra;
 }): string {
   if (insights.length === 0) return "";
   const withQuotes: { insight: ReportInsight; cited: Cited[] }[] = [];
@@ -60,6 +73,18 @@ export function buildReport({
 
   const head = [`만든 날 ${day(now)}`, `지금 올라 있는 전사본 ${transcriptCount}건`, ...(analyzedAt ? [`분석한 날 ${day(new Date(analyzedAt))}`] : [])];
   const out: string[] = ["# Opidence 리포트", head.join(" · ")];
+
+  // 결론과 가설 판정을 먼저 싣는다(읽는 사람이 답부터 본다). 그 뒤에 근거가 되는 묶음이 이어진다.
+  if (extra?.purpose) out.push(`리서치 목적: ${esc(extra.purpose)}`);
+  if (extra?.conclusion) {
+    const c = extra.conclusion;
+    out.push("# 결론", "**문제 정의**", esc(c.problem), ...bullets("핵심 인사이트", c.insights), ...bullets("제안", c.proposals), ...bullets("한계", c.limits));
+  }
+  if (extra?.hypotheses?.length) {
+    out.push("# 가설 판정");
+    for (const h of extra.hypotheses) out.push(`- **${esc(h.verdict)}** · ${esc(h.text)} (지지 참가자 ${h.support}명, 반대 참가자 ${h.counter}명)${h.summary ? `\n  ${esc(h.summary)}` : ""}`);
+  }
+  if (extra) out.push("# 가장 많이 나온 답변");
 
   withQuotes.forEach(({ insight, cited }, i) => {
     const labels = [...new Set(cited.map((c) => c.utterance.label))].sort();
@@ -75,7 +100,21 @@ export function buildReport({
     for (const insight of without) out.push(`### ${esc(insight.title)}`, esc(insight.summary), "원문에서 근거를 찾지 못했어요.");
   }
 
-  out.push("---", "인용은 원문 그대로예요. 묶음 제목과 요약은 AI가 만들었어요.", "근거가 묶음의 뜻과 맞는지는 직접 확인해 주세요.");
+  if (extra?.personas?.length) {
+    out.push("# 페르소나 (목표 기반, 가상 인물)");
+    for (const p of extra.personas) {
+      out.push(`## ${esc(p.name)}`, esc(p.summary), ...bullets("목표", p.goals), ...bullets("불편", p.pains), ...bullets("행동", p.behaviors));
+      if (p.quote) out.push(`> “${esc(p.quote.utterance.text)}” — 참가자 ${p.quote.utterance.label} · ${p.quote.utterance.id}`);
+    }
+  }
+  if (extra?.mvp?.length) {
+    out.push("# MVP 추천 기능");
+    extra.mvp.forEach((f, i) => out.push(`${i + 1}\\. **${esc(f.title)}** — ${esc(f.reason)} (근거 참가자 ${f.participants}명)`));
+    if (extra.nice?.length) out.push("**하면 좋은 기능**", extra.nice.map((f) => `- ${esc(f.title)} — ${esc(f.reason)} (근거 참가자 ${f.participants}명)`).join("\n"));
+  }
+
+  if (extra) out.push("---", "요약과 제안은 AI가 도출하고 작성자가 검토했어요. 인용은 원문 그대로예요.");
+  else out.push("---", "인용은 원문 그대로예요. 묶음 제목과 요약은 AI가 만들었어요.", "근거가 묶음의 뜻과 맞는지는 직접 확인해 주세요.");
   return out.join("\n\n") + "\n";
 }
 
