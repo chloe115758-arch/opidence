@@ -36,11 +36,11 @@ utterances ──< utterance_embeddings (참가자 발언만. 발언 1개 = 임�
 | `owner_id` | uuid → `auth.users` | 올린 사용자. 사용자가 지워지면 함께 지워진다 |
 | `participant_label` | text | 참가자 라벨. 대문자 한 글자(`A`) |
 | `meta` | text | 파일 2행의 헤더(`참가자 A \| 20대 후반 \| …`) |
-| `char_count` | integer | 파일 글자 수. 1~10,000 |
+| `char_count` | integer | 파일 글자 수. 1~15,000 (0009) |
 | `created_at` | timestamptz | |
 
 - `unique (owner_id, participant_label)`: 같은 참가자 라벨을 두 번 올릴 수 없다.
-- 트리거 `transcripts_limit`: 사용자당 10건까지(샘플 8건 + 시연용 2건).
+- 트리거 `transcripts_limit`: 사용자당 20건까지(0009에서 10건 → 20건).
 
 ### utterances — 발언 (전사본의 한 줄 = 1행)
 
@@ -196,7 +196,7 @@ where r.status = 'ok' order by r.created_at desc, score desc;
 
 ### save_transcript(p_label, p_meta, p_char_count, p_utterances)
 
-전사본 1행과 발언 여러 행을 한 트랜잭션으로 저장한다. 발언 저장이 실패하면 전사본도 들어가지 않는다(예전에는 요청 두 번이라 실패하면 전사본을 지워 되돌렸고, 그 삭제가 실패하면 발언 없는 전사본이 남을 수 있었다). `p_utterances`는 `[{"utterance_id","seq","speaker_role","text"}, …]` 배열이고, 비어 있으면 거부한다. 호출한 사용자의 권한으로 실행되어(`security invoker`) RLS, 외래 키, 10건 제한(`transcripts_limit`), 같은 라벨 중복 검사가 직접 넣을 때와 똑같이 적용되고 같은 오류 코드(`23505`, `23514`)가 나온다. `owner_id`는 받지 않는다: 두 표의 기본값(`auth.uid()`)이 채운다. `authenticated`만 실행할 수 있고 `anon`은 실행할 수 없다.
+전사본 1행과 발언 여러 행을 한 트랜잭션으로 저장한다. 발언 저장이 실패하면 전사본도 들어가지 않는다(예전에는 요청 두 번이라 실패하면 전사본을 지워 되돌렸고, 그 삭제가 실패하면 발언 없는 전사본이 남을 수 있었다). `p_utterances`는 `[{"utterance_id","seq","speaker_role","text"}, …]` 배열이고, 비어 있으면 거부한다. 호출한 사용자의 권한으로 실행되어(`security invoker`) RLS, 외래 키, 20건 제한(`transcripts_limit`), 같은 라벨 중복 검사가 직접 넣을 때와 똑같이 적용되고 같은 오류 코드(`23505`, `23514`)가 나온다. `owner_id`는 받지 않는다: 두 표의 기본값(`auth.uid()`)이 채운다. `authenticated`만 실행할 수 있고 `anon`은 실행할 수 없다.
 
 ### match_utterances(query_embedding, p_model, match_count)
 
@@ -279,7 +279,7 @@ v1 배포가 같은 DB를 쓰는 동안(12/1 발표 전)은 추가만 한다. �
 
 새 표 2개도 RLS가 켜져 있고 정책은 표마다 하나(`auth.uid() = owner_id`)다. `anon`은 권한이 없다.
 
-발표 전까지 남는 v1 제한: 전사본은 사용자당 10건, 참가자 라벨과 발언 ID는 프로젝트가 달라도 한 사용자 안에서 겹칠 수 없다. 근거가 같은 프로젝트의 발언인지는 서버 코드가 확인한다.
+발표 전까지 남는 v1 제한: 전사본은 사용자당 20건, 참가자 라벨과 발언 ID는 프로젝트가 달라도 한 사용자 안에서 겹칠 수 없다. 근거가 같은 프로젝트의 발언인지는 서버 코드가 확인한다.
 
 ## v2에서 더한 것 (0008): 결과
 

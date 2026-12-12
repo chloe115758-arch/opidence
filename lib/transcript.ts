@@ -9,11 +9,11 @@
 import { checkRoles, defaultRoles, preview, type Roles, type SpeakerInfo } from "./speakers.ts"; // 확장자를 붙인다: node 테스트(--test)가 .ts를 확장자 없이 못 찾는다
 import type { Utterance } from "./types";
 
-export const MAX_CHARS = 10000;
-// 한도 안내는 사실만 알린다. "나누어 올리기"는 권하지 않는다: 한 인터뷰를 나누면 같은 참가자가 파일마다 다른 참가자로 잡힌다(docs/plan.md 결정 9). 28분 녹음이 약 7,900자라 10,000자는 약 35분이다.
-export const TOO_LONG_FACT = `지금은 한 파일에 ${MAX_CHARS.toLocaleString()}자(녹음 약 35분)까지 올릴 수 있어요.`;
+export const MAX_CHARS = 15000;
+// 한도 안내는 사실만 알린다. "나누어 올리기"는 권하지 않는다: 한 인터뷰를 나누면 같은 참가자가 파일마다 다른 참가자로 잡힌다(docs/plan.md 결정 9). 28분 녹음이 약 7,900자라 15,000자는 약 50분이다.
+export const TOO_LONG_FACT = `지금은 한 파일에 ${MAX_CHARS.toLocaleString()}자(녹음 약 50분)까지 올릴 수 있어요.`;
 // 사용자당 전사본 수. 실제 제한은 DB 트리거(transcripts_limit)가 건다. 이 값은 화면이 올리기 전에 안내하려고 쓴다.
-export const MAX_TRANSCRIPTS = 10;
+export const MAX_TRANSCRIPTS = 20;
 
 export type Problem = { line?: number; message: string };
 

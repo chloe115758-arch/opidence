@@ -55,7 +55,7 @@ async function Organize({ params }: { params: Params }) {
 const guide = (
   <ul className="s13 m-0 flex list-disc flex-col gap-1 pl-5 text-fg-2">
     <li>
-      txt 파일을 모든 프로젝트를 합쳐 {MAX_TRANSCRIPTS}건까지 올릴 수 있어요. 한 파일은 {MAX_CHARS.toLocaleString()}자(녹음 약 35분)까지예요.
+      txt 파일을 모든 프로젝트를 합쳐 {MAX_TRANSCRIPTS}건까지 올릴 수 있어요. 한 파일은 {MAX_CHARS.toLocaleString()}자(녹음 약 50분)까지예요.
     </li>
     <li>전화번호·이메일·주민등록번호처럼 보이는 내용이 있으면 올리기 전에 알려 드려요.</li>
     <li className="font-semibold text-fg">본문의 이름은 직접 확인해 주세요. 이름은 자동으로 찾지 못해요.</li>
@@ -71,7 +71,7 @@ const guide = (
 async function UploadBox({ params }: { params: Params }) {
   await connection();
   const { id } = await params;
-  // 남은 자리는 사용자 전체 기준이다(10건 제한이 아직 프로젝트 단위가 아니다). 다른 프로젝트의 인터뷰도 자리를 쓴다.
+  // 남은 자리는 사용자 전체 기준이다(20건 제한이 아직 프로젝트 단위가 아니다). 다른 프로젝트의 인터뷰도 자리를 쓴다.
   const [list, used] = await Promise.all([getTranscripts(id), getUsedLabels()]);
   return <UploadForm project={id} remaining={Math.max(0, MAX_TRANSCRIPTS - used.length)} empty={list.length === 0} sample={loadSamples.bind(null, id)} guide={guide} />;
 }
