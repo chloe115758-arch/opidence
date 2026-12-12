@@ -40,7 +40,7 @@ function Problems({ list }: { list: Problem[] }) {
 async function read(file: File): Promise<BatchInput> {
   const name = file.name;
   if (!/\.txt$/i.test(name)) return { name, text: "", error: "txt 파일만 올릴 수 있어요. 메모장 등에서 txt로 저장한 파일을 골라 주세요." };
-  // 10,000자는 UTF-8로 40KB를 넘지 않는다. 그보다 큰 파일은 읽지 않고 돌려보낸다.
+  // 15,000자는 UTF-8로 60KB를 넘지 않는다. 그보다 큰 파일은 읽지 않고 돌려보낸다.
   if (file.size > MAX_CHARS * 4)
     return { name, text: "", error: `파일이 너무 커요. ${TOO_LONG_FACT}` };
   try {
@@ -118,7 +118,7 @@ function confirmNotice({ position, total, savedSoFar }: AskRoles): string | unde
 
 // 여러 파일을 고르거나 끌어다 놓아 올린다. 정상 파일은 저장하고 나머지는 이유와 함께 알려 준다(규칙: lib/batch.ts).
 // empty: 올린 인터뷰가 아직 없다(샘플 불러오기 버튼을 보여 준다). sample: 샘플을 불러오는 서버 액션. guide: [형식 보기]로 펼치는 안내.
-// project: 올릴 프로젝트. remaining: 남은 자리(사용자 전체 10건 기준).
+// project: 올릴 프로젝트. remaining: 남은 자리(사용자 전체 20건 기준).
 export function UploadForm({ project, remaining, empty, sample, guide }: { project: string; remaining: number; empty: boolean; sample: () => Promise<Problem[]>; guide: ReactNode }) {
   const [showGuide, setShowGuide] = useState(false);
   const input = useRef<HTMLInputElement>(null);

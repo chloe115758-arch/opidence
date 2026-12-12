@@ -5,7 +5,7 @@ import { signedIn } from "./auth";
 import type { Checked } from "./evidence";
 import { isProjectId, type ProjectInput } from "./project";
 import { isKind, type Kind, type Results, type Source } from "./results";
-import type { Parsed } from "./transcript";
+import { MAX_TRANSCRIPTS, type Parsed } from "./transcript";
 import type { Transcript, Utterance } from "./types";
 
 export type TranscriptSummary = { label: string; meta: string; total: number; participant: number };
@@ -30,10 +30,10 @@ export async function saveTranscript(
 }
 
 function explain(error: DbError, label: string): string {
-  // 라벨과 10건 제한은 아직 프로젝트가 아니라 사용자 단위다(v1 제약. 발표 뒤에 프로젝트 단위로 푼다). 그래서 다른 프로젝트의 인터뷰도 함께 센다.
+  // 라벨과 20건 제한은 아직 프로젝트가 아니라 사용자 단위다(v1 제약. 발표 뒤에 프로젝트 단위로 푼다). 그래서 다른 프로젝트의 인터뷰도 함께 센다.
   if (error.code === "23505") return `참가자 ${label} 인터뷰가 이미 있어요. 이 프로젝트 목록에 있으면 먼저 지우고 다시 올려 주세요. 목록에 없으면 다른 프로젝트에서 같은 참가자 이름을 쓰고 있어요.`;
-  if (error.code === "23514" && error.message.includes("10건"))
-    return "인터뷰는 모든 프로젝트를 합쳐 10건까지 올릴 수 있어요. 쓰지 않는 인터뷰를 지우고 다시 올려 주세요.";
+  if (error.code === "23514" && error.message.includes("건까지"))
+    return `인터뷰는 모든 프로젝트를 합쳐 ${MAX_TRANSCRIPTS}건까지 올릴 수 있어요. 쓰지 않는 인터뷰를 지우고 다시 올려 주세요.`;
   if (error.code === "23503") return "프로젝트를 찾지 못했어요. 프로젝트 목록에서 다시 들어와 주세요.";
   console.error("전사본 저장 실패:", error.code, error.message);
   return "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
@@ -55,7 +55,7 @@ export async function listTranscripts(db: SupabaseClient, project: string): Prom
   }));
 }
 
-// 이 사용자가 쓰고 있는 참가자 라벨 전부(다른 프로젝트와 v1 행 포함). 라벨과 10건 제한이 사용자 단위라서, 빈 라벨을 고르고 남은 자리를 셀 때는 이것을 쓴다.
+// 이 사용자가 쓰고 있는 참가자 라벨 전부(다른 프로젝트와 v1 행 포함). 라벨과 20건 제한이 사용자 단위라서, 빈 라벨을 고르고 남은 자리를 셀 때는 이것을 쓴다.
 export async function usedLabels(db: SupabaseClient): Promise<string[]> {
   if (!(await signedIn(db))) return [];
   const { data, error } = await db.from("transcripts").select("participant_label");
